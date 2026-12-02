@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mini GPT 구성도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+/* engine.css — 구성도 지도의 모양
+ * 배치: 위에 검색 띠(고정) → 제목 → 모눈종이 캔버스(구성도) → 범례 → 해설. 트리 보기는 같은 틀에 나무 목록.
+ * 색은 모두 토큰. 개념마다 색상각(--h) 하나만 다르고, 밝기 · 진하기는 밝은 화면 / 어두운 화면 토큰이 정한다 */
+:root {
+  --paper: oklch(98.5% 0.004 250); --paper-2: oklch(96.3% 0.006 252);
+  --rule: oklch(93% 0.007 255);            /* 모눈 */
+  --rule-2: oklch(84% 0.011 255);          /* 테두리 */
+  --muted: oklch(54% 0.013 255); --neutral: oklch(46% 0.015 255);
+  --ink-2: oklch(34% 0.018 257); --ink: oklch(23% 0.020 258);
+  --accent: oklch(55% 0.19 256);           /* 주 흐름 선 · 링크 */
+  --veil: oklch(98.5% 0.004 250 / .8);     /* 글자 뒤 반투명 바탕 (선이 글자를 가리지 않게) */
+  --shadow: oklch(20% 0.02 258 / .28);
+  --hue-l: 50%; --hue-c: 0.15;             /* 개념 색: 글자 · 아이콘 */
+  --line-l: 66%; --line-c: 0.12;           /*          테두리 */
+  --tint-l: 96.5%; --tint-c: 0.022;        /*          옅은 바탕 */
+  --font: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "Apple SD Gothic Neo", "Malgun Gothic", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: oklch(18% 0.012 255); --paper-2: oklch(22.5% 0.014 255); --rule: oklch(24% 0.013 255); --rule-2: oklch(37% 0.018 255);
+  --muted: oklch(66% 0.014 255); --neutral: oklch(72% 0.012 255); --ink-2: oklch(85% 0.010 255); --ink: oklch(95% 0.008 255);
+  --accent: oklch(72% 0.15 256); --veil: oklch(18% 0.012 255 / .8); --shadow: oklch(5% 0.02 258 / .6);
+  --hue-l: 80%; --hue-c: 0.12; --line-l: 56%; --line-c: 0.11; --tint-l: 25%; --tint-c: 0.035; color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --paper: oklch(18% 0.012 255); --paper-2: oklch(22.5% 0.014 255); --rule: oklch(24% 0.013 255); --rule-2: oklch(37% 0.018 255);
+  --muted: oklch(66% 0.014 255); --neutral: oklch(72% 0.012 255); --ink-2: oklch(85% 0.010 255); --ink: oklch(95% 0.008 255);
+  --accent: oklch(72% 0.15 256); --veil: oklch(18% 0.012 255 / .8); --shadow: oklch(5% 0.02 258 / .6);
+  --hue-l: 80%; --hue-c: 0.12; --line-l: 56%; --line-c: 0.11; --tint-l: 25%; --tint-c: 0.035; color-scheme: dark;
+}
+/* 개념 색: style="--h: 색상각" 을 준 요소에 .hue 를 붙이면 세 가지 색이 만들어진다 */
+.hue { --c-ink: oklch(var(--hue-l) var(--hue-c) var(--h)); --c-line: oklch(var(--line-l) var(--line-c) var(--h)); --c-tint: oklch(var(--tint-l) var(--tint-c) var(--h) / .75); }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink-2); font: 14.5px/1.75 var(--font); }
+a { color: inherit; }
+code { font: 0.86em var(--mono); background: var(--paper-2); border: 1px solid var(--rule); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.lk { color: var(--accent); text-decoration: underline; text-decoration-color: oklch(from var(--accent) l c h / .35); text-underline-offset: 3px; }
+.lk:hover { text-decoration-color: currentColor; }
+
+/* ── 위 띠: 이름 · 검색 · 보기 전환 ── */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--paper); border-bottom: 1px solid var(--rule-2);
+  padding-block: 9px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar-in { max-width: 1260px; margin: 0 auto; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.brand { font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.brand small { font: 400 11px var(--mono); color: var(--muted); margin-left: 6px; }
+.search { position: relative; flex: 1 1 240px; min-width: 0; }
+.search input { width: 100%; font: 14px var(--font); color: var(--ink); background: var(--paper-2); border: 1px solid var(--rule-2); border-radius: 8px; padding: 6px 12px; }
+.search input::placeholder { color: var(--muted); }
+.results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); max-height: min(70vh, 540px); overflow: auto; background: var(--paper);
+  border: 1px solid var(--rule-2); border-radius: 10px; box-shadow: 0 18px 50px var(--shadow); padding: 6px; }
+.results a { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 6px 10px; border-radius: 7px; text-decoration: none; line-height: 1.45; }
+.results a.on, .results a:hover { background: var(--paper-2); }
+.results b { color: var(--ink); }
+.results .where { font: 10.5px var(--mono); color: var(--c-ink); margin-left: 6px; }
+.results small { display: block; color: var(--muted); font-size: 12.5px; }
+.results .none { padding: 10px; color: var(--muted); font-size: 13px; }
+.btn { font: 11px var(--mono); color: var(--ink-2); background: var(--paper-2); border: 1px solid var(--rule-2); border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.page { max-width: 1260px; margin: 0 auto; padding-block: 26px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page:focus { outline: none; }
+
+/* ── 제목 줄 ── */
+.head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 8px 28px; align-items: end; padding-bottom: 14px; border-bottom: 1px solid var(--rule-2); margin-bottom: 20px; }
+.kicker { font: 11px var(--mono); letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.kicker a { text-decoration: none; color: var(--c-ink, var(--accent)); } .kicker a:hover { text-decoration: underline; }
+h1 { font-size: clamp(22px, 4vw, 30px); line-height: 1.25; color: var(--ink); margin: 0; text-wrap: balance; }
+h1 .en { font: 400 12.5px var(--mono); color: var(--muted); margin-left: 10px; letter-spacing: .02em; }
+.lede { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); border-left: 3px solid var(--c-line, var(--accent)); padding-left: 12px; }
+@media (max-width: 760px) { .head { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 구성도 캔버스 (크기는 배치 계산이 정한다. 화면이 좁으면 .fit 이 줄여서 보여 준다) ── */
+.scroller { overflow-x: auto; border: 1px solid var(--rule-2); border-radius: 10px; width: fit-content; max-width: 100%; }
+.fit { overflow: hidden; }
+.canvas { position: relative; transform-origin: 0 0; background-color: var(--paper);
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 24px 24px; background-position: -1px -1px; }
+.group { position: absolute; border-radius: 12px; border: 1.5px solid var(--c-line); background: var(--c-tint); }
+.g-label { position: absolute; top: 8px; left: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--c-ink); line-height: 1.4; }
+svg.edges { position: absolute; inset: 0; pointer-events: none; }
+.e { fill: none; stroke-width: 1.6; }
+.e.flow { stroke: var(--accent); }                          /* 주 흐름 */
+.e.side { stroke: var(--neutral); stroke-width: 1.4; }      /* 보조 흐름 */
+.e.dash { stroke: var(--neutral); stroke-width: 1.4; stroke-dasharray: 4 5; }   /* 가끔 · 배경 · 참고 */
+.mk.flow { fill: var(--accent); } .mk.side, .mk.dash { fill: var(--neutral); }
+.el { font: 10.5px var(--mono); letter-spacing: .02em; fill: var(--neutral); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.el.flow { fill: var(--accent); }
+
+.node { position: absolute; width: 156px; text-align: center; cursor: pointer; }
+.tile { width: 60px; height: 60px; margin: 0 auto; border-radius: 12px; background: var(--paper); border: 1.5px solid var(--c-line); color: var(--c-ink);
+  display: grid; place-items: center; box-shadow: 0 1px 2px oklch(24% 0.02 258 / .06); transition: background .15s, transform .15s; }
+.tile svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.glyph { font: 700 17px/1 var(--mono); letter-spacing: -.02em; white-space: nowrap; }
+.node:hover .tile { background: var(--c-tint); transform: translateY(-1px); }
+.node:focus-visible { outline: none; } .node:focus-visible .tile { outline: 2px solid var(--accent); outline-offset: 2px; }
+.node.ext .tile { border-style: dashed; background: transparent; }                    /* 다른 구성도에 사는 개념 */
+.node.focus .tile { outline: 3px solid var(--c-line); outline-offset: 3px; background: var(--c-tint); }
+.node .name { font-weight: 600; font-size: 13px; line-height: 1.3; margin-top: 8px; color: var(--ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.node .role { font: 9.5px/1.45 var(--mono); letter-spacing: .03em; color: var(--muted); margin-top: 2px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.node .name span, .node .role span { background: var(--veil); padding: 0 3px; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.down { display: inline-block; margin-top: 4px; font: 600 9.5px/1.7 var(--mono); color: var(--c-ink); background: var(--c-tint); border: 1px solid var(--c-line);
+  border-radius: 999px; padding: 0 8px; text-decoration: none; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.down:hover { background: var(--c-ink); color: var(--paper); }
+
+.hint { margin: 8px 0 0; font: 10.5px var(--mono); color: var(--muted); }
+.legend { display: flex; gap: 6px 22px; align-items: center; margin-top: 10px; font: 10px var(--mono); color: var(--muted); flex-wrap: wrap; }
+.legend .sw { display: inline-block; width: 30px; vertical-align: middle; margin-right: 6px; border-top: 1.6px solid var(--accent); }
+.legend .sw.side { border-color: var(--neutral); border-top-width: 1.4px; }
+.legend .sw.dash { border-color: var(--neutral); border-top-width: 1.4px; border-top-style: dashed; }
+.legend .box { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1.5px dashed var(--neutral); vertical-align: -2px; margin-right: 6px; }
+
+/* ── 구성도 아래 해설 ── */
+.notes { margin-top: 22px; max-width: 900px; font-size: 13.5px; line-height: 1.8; }
+.notes h2, .tree-view h2 { font-size: 13px; color: var(--ink); margin: 24px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--rule-2); }
+.notes h2 small { font: 400 11px var(--mono); color: var(--muted); margin-left: 6px; }
+.prose p { margin: 0 0 10px; } .prose ul { margin: 0 0 10px; padding-left: 1.3em; } .prose li { margin: 2px 0; }
+.steps { margin: 0; padding-left: 1.5em; } .steps li { margin: 4px 0; }
+pre { margin: 0; background: var(--paper-2); border: 1px solid var(--rule-2); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: 11.5px/1.6 var(--mono); color: var(--ink); white-space: pre; }
+.src { font: 11px var(--mono); color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: grid; grid-template-columns: 26px minmax(0, 190px) minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 5px 0; border-bottom: 1px dashed var(--rule-2); }
+.rows a { font-weight: 600; color: var(--ink); text-decoration: none; } .rows a:hover { color: var(--c-ink); text-decoration: underline; }
+.rows span.s { color: var(--ink-2); font-size: 13px; }
+@media (max-width: 600px) { .rows li { grid-template-columns: 26px minmax(0, 1fr); } .rows span.s { grid-column: 2; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { text-decoration: none; font-size: 12.5px; line-height: 1.6; color: var(--ink); background: var(--paper); border: 1px solid var(--c-line, var(--rule-2)); border-radius: 999px; padding: 0 10px; }
+.chip:hover { background: var(--c-tint, var(--paper-2)); }
+.pager { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 28px; font-size: 13px; }
+.pager a { text-decoration: none; color: var(--accent); }
+.foot { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--rule-2); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font: 10px var(--mono); color: var(--muted); }
+
+/* 작은 타일 (트리 · 검색 결과 · 목록에서 쓰는 축소판) */
+.mini { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; border: 1.2px solid var(--c-line); color: var(--c-ink); background: var(--paper); flex: none; overflow: hidden; }
+.mini svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mini .glyph { font-size: 7.5px !important; letter-spacing: -.04em; }
+
+/* ── 트리 보기 ── */
+.tree-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 14px; }
+.tree-tools span { font: 10.5px var(--mono); color: var(--muted); margin-right: 4px; }
+.tree-root { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.tree-root a { text-decoration: none; }
+.tree-cols { columns: 330px; column-gap: 26px; border-left: 1px solid var(--rule-2); margin-left: 11px; padding-left: 14px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul { margin-left: 11px; padding-left: 14px; border-left: 1px solid var(--rule-2); }
+.tree li { position: relative; }
+.tree ul > li::before { content: ""; position: absolute; left: -14px; top: 15px; width: 10px; border-top: 1px solid var(--rule-2); }
+.tree > li { break-inside: avoid; margin-bottom: 12px; }
+.tree summary { list-style: none; cursor: pointer; } .tree summary::-webkit-details-marker { display: none; }
+.t-row { display: flex; align-items: center; gap: 7px; padding: 3px 4px; border-radius: 6px; min-width: 0; }
+.t-row:hover { background: var(--paper-2); }
+.t-row a { text-decoration: none; color: var(--ink); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-row a:hover { color: var(--c-ink); text-decoration: underline; }
+.tree > li > details > summary .t-row a, .tree > li > .t-row a { font-weight: 700; color: var(--c-ink); }
+.t-en { font: 10px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.t-n { font: 600 9.5px var(--mono); color: var(--c-ink); background: var(--c-tint); border: 1px solid var(--c-line); border-radius: 999px; padding: 0 6px; flex: none; }
+.t-row.cur { background: var(--c-tint); outline: 1px solid var(--c-line); }
+details > summary .t-n::after { content: " ▸"; } details[open] > summary .t-n::after { content: " ▾"; }
+
+/* ── 팝업 ── */
+dialog.detail { width: min(800px, calc(100% - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 0; background: var(--paper); color: var(--ink-2);
+  border: 1px solid var(--rule-2); border-top: 4px solid var(--c-line, var(--accent)); border-radius: 10px; box-shadow: 0 20px 60px var(--shadow); font-size: 13.5px; line-height: 1.75; }
+dialog.detail::backdrop { background: oklch(20% 0.02 258 / .55); }
+.detail-in { padding: 0 26px 18px; }
+.d-top { position: sticky; top: 0; z-index: 2; background: var(--paper); display: flex; gap: 8px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--rule-2); margin-bottom: 14px; }
+.d-crumbs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font: 11px var(--mono); color: var(--muted); }
+.d-crumbs a { text-decoration: none; color: var(--muted); } .d-crumbs a:hover { color: var(--accent); }
+.d-crumbs b { color: var(--ink); }
+.d-title { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.d-title .tile { margin: 0; flex: none; width: 52px; height: 52px; }
+.d-title h2 { font-size: 21px; line-height: 1.25; color: var(--ink); margin: 0; }
+.d-title .en { display: block; font: 400 11.5px var(--mono); color: var(--muted); margin-top: 2px; }
+.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; margin: 0 0 12px; font-size: 12.5px; }
+.detail dt { color: var(--muted); white-space: nowrap; }
+.detail dd { margin: 0; font: 12px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.detail dd a { color: var(--c-ink, var(--accent)); }
+.detail .sum { font-size: 14.5px; color: var(--ink); border-left: 3px solid var(--c-line); padding-left: 12px; margin: 0 0 4px; }
+.detail h3 { font-size: 12.5px; color: var(--ink); margin: 16px 0 6px; }
+.subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.sub { display: block; text-decoration: none; border: 1px solid var(--rule-2); border-top: 3px solid var(--c-line); background: var(--paper); border-radius: 8px; padding: 8px 11px; line-height: 1.4; min-width: 0; }
+.sub:hover { background: var(--c-tint); border-color: var(--c-line); }
+.sub b { display: block; color: var(--ink); font-size: 13px; }
+.sub small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.sub .more { display: block; margin-top: 4px; font: 10px var(--mono); color: var(--c-ink); }
+.d-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--rule-2); }
+.go { font: 600 12px var(--mono); text-decoration: none; color: var(--paper); background: var(--c-ink); border: 1px solid var(--c-ink); border-radius: 7px; padding: 6px 14px; }
+.go:hover { filter: brightness(1.1); }
+.d-actions .close { margin-left: auto; border: 0; background: none; cursor: pointer; font: 11px var(--mono); color: var(--muted); padding: 6px; }
+.d-actions .close:hover { color: var(--accent); }
+
+</style>
+</head>
+<body>
+
+<!-- 위 띠: 이름(처음으로) · 검색 · 구성도 ↔ 트리 · 밝기 -->
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" id="brand" href="#">mini GPT 구성도<small id="count"></small></a>
+    <div class="search" role="search">
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="개념 검색 — 예: causal mask, stride, ln(V), out_head   ( / 키로 바로 입력 )" aria-label="개념 검색" aria-controls="results" aria-expanded="false">
+      <div class="results" id="results" role="listbox" hidden></div>
+    </div>
+    <a class="btn" id="view-btn" href="#whole-tree">트리로 보기</a>
+    <button type="button" class="btn" id="theme-btn" aria-label="밝은 화면과 어두운 화면 바꾸기"></button>
+  </div>
+</header>
+
+<!-- 구성도 또는 트리가 그려지는 곳 -->
+<main class="page" id="main" tabindex="-1"></main>
+
+<!-- 칸을 누르면 뜨는 팝업 -->
+<dialog class="detail hue" id="detail" aria-labelledby="d-title">
+  <div class="detail-in">
+    <div class="d-top">
+      <nav class="d-crumbs" id="d-crumbs" aria-label="이 개념의 위치"></nav>
+      <button type="button" class="btn" id="d-x" aria-label="닫기">✕</button>
+    </div>
+    <div id="d-body"></div>
+  </div>
+</dialog>
+
+<script>
+/* icons.js — 타일 안에 그리는 아이콘 모음
+ *
+ * 모두 24×24 모눈에 선으로만 그린다 (fill 없음, stroke = 그 칸의 색).
+ * 트리에서는  id :아이콘이름  으로 고른다. 여기에 없는 이름이면 빌드가 알려 준다.
+ * 약자가 더 잘 통하는 개념(TCP · SQL · TTL …)은 아이콘 대신  id =글자  로 글자 타일을 쓴다.
+ * 새 아이콘을 더할 때: 기본 도형(rect · circle · path)만 쓰고, 선 굵기는 CSS 가 정하므로 적지 않는다.
+ */
+var ATLAS_ICONS = {
+  // ── 사람 · 입력 · 화면 ──
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.1.8 3.5 2.8 3.5 5.7"/>',
+  cursor: '<path d="M5 3v15l4-3.6 2.8 6 2.4-1.1-2.8-6H17z"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
+  layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>',
+  brush: '<path d="M14 4l6 6-8 8H6v-6z"/><path d="M4 21h16"/>',
+  pencil: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  // ── 코드 · 구조 ──
+  code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  puzzle: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M17 14v6M14 17h6"/>',
+  diff: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M5.5 9h4M7.5 7v4M14.5 15h4"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5l9 5 9-5M3 17l9 5 9-5"/>',
+  stack: '<rect x="5" y="15" width="14" height="5" rx="1"/><rect x="5" y="9.5" width="14" height="5" rx="1"/><rect x="5" y="4" width="14" height="5" rx="1"/>',
+  queue: '<rect x="3" y="5" width="18" height="4" rx="1"/><rect x="3" y="10.5" width="13" height="4" rx="1"/><rect x="3" y="16" width="8" height="4" rx="1"/>',
+  tree: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M9 4v16"/>',
+  hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
+  box: '<path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>',
+  cog: '<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  // ── 네트워크 · 서버 ──
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><ellipse cx="12" cy="12" rx="4" ry="9"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  route: '<circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/>',
+  signal: '<path d="M4 18v-2M9 18v-6M14 18V8M19 18V4"/>',
+  plug: '<path d="M9 2v5M15 2v5M12 17v5"/><path d="M6 7h12v4a6 6 0 0 1-12 0z"/>',
+  send: '<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>',
+  swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+  cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10.5a3.8 3.8 0 0 1-.5 7.5z"/>',
+  server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  // ── 데이터 · 저장 ──
+  database: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  disk: '<path d="M4 14l3-9h10l3 9"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01M11 17h.01"/>',
+  chip: '<rect x="2" y="7" width="20" height="10" rx="1.5"/><path d="M6 17v3M10 17v3M14 17v3M18 17v3M6 10.5v3M10 10.5v3M14 10.5v3M18 10.5v3"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  camera: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4-2v-4z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  // ── 안전 · 상태 · 시간 ──
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l2.5 2.5M14 9l2 2"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  warning: '<path d="M12 4L2.5 20h19z"/><path d="M12 10v5M12 17.5h.01"/>',
+  stop: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  power: '<path d="M12 3v9M17.7 6.3a8 8 0 1 1-11.4 0"/>',
+  zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  timer: '<path d="M6 3h12M6 21h12M7 3v3.5l5 5.5 5-5.5V3M7 21v-3.5l5-5.5 5 5.5V21"/>',
+  loop: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M18 2.5v4h-4"/>',
+  gauge: '<path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 14l4-5M12 14h.01"/>',
+  scale: '<path d="M12 4v16M7 20h10M5 7h14"/><path d="M5 7l-3 7a3.2 3.2 0 0 0 6 0zM19 7l-3 7a3.2 3.2 0 0 0 6 0z"/>',
+  flag: '<path d="M5 21V4h12l-2.5 4.5L17 13H5"/>',
+  pin: '<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'
+};
+
+/* layout.js — 구성도 한 장의 배치를 계산한다
+ *
+ * 화면(engine.js)과 빌드 검사(scripts/build.mjs)가 "같은 코드" 를 쓴다.
+ * 그래서 검사에서 통과한 배치는 화면에서도 똑같이 그려진다. DOM 은 쓰지 않는다 (순수 계산).
+ *
+ * 입력  dia = {
+ *         rows:   ['a b c', '. d e'],          // 모눈. 한 줄 = 한 행, 띄어쓰기로 칸을 나눈다. '.' = 빈 칸
+ *         edges:  ['a -> b : 라벨', 'b ..> d'], // 선.   ->  주 흐름 / ~> 보조 흐름 / ..> 점선,  <-> 처럼 앞에 < 를 붙이면 양쪽 화살표
+ *                                              //       끝에 !hv · !vh · !over 를 붙이면 꺾는 방법을 직접 고른다
+ *         groups: ['a b : 묶음 이름 @150'],     // 묶음. 칸들을 감싸는 상자. @숫자 = 색상각 (없으면 첫 칸의 색)
+ *       }
+ * 출력  { w, h, cols, rows, cells, edges, groups, problems }
+ */
+var AtlasLayout = (function () {
+  'use strict';
+
+  // 모눈 한 칸의 크기와 칸 안의 자리 (px). 이 숫자만 바꾸면 모든 구성도가 함께 바뀐다
+  var G = {
+    PAD: 28,        // 캔버스 바깥 여백
+    CW: 196,        // 칸 너비
+    CH: 222,        // 칸 높이
+    TILE: 60,       // 아이콘 타일 한 변
+    TILE_TOP: 40,   // 칸 위쪽에서 타일까지 (묶음 이름이 들어갈 자리)
+    NODE_W: 156,    // 이름 · 역할 글자의 너비
+    LABEL_TOP: 104, // 칸 위쪽에서 이름 글자가 시작하는 곳
+    BOTTOM: 198,    // 칸 위쪽에서 글자 맨 아래 → 아래로 나가는 선이 여기서 시작한다
+    GAP: 7,         // 타일과 선 끝 사이
+    PAIR: 8,        // 같은 두 칸을 잇는 선 두 개를 서로 벌리는 거리
+    R: 10,          // 선이 꺾이는 곳의 둥글기
+    INSET: 8,       // 묶음 테두리가 칸 경계에서 안으로 들어오는 거리
+    LANE: 18        // !over 로 돌아갈 때 칸 위쪽에서 선까지
+  };
+
+  // 'a b . c' 여러 줄 → 칸 위치표. ids 는 나온 순서 그대로
+  function parseRows(rows) {
+    var at = {}, ids = [], cols = 0, errors = [];
+    (rows || []).forEach(function (line, r) {
+      var parts = String(line).trim().split(/\s+/);
+      cols = Math.max(cols, parts.length);
+      parts.forEach(function (id, c) {
+        if (id === '.') return;
+        if (at[id]) { errors.push('같은 칸이 두 번 나온다: ' + id); return; }
+        at[id] = { id: id, c: c, r: r };
+        ids.push(id);
+      });
+    });
+    return { at: at, ids: ids, cols: cols, rows: (rows || []).length, errors: errors };
+  }
+
+  // 'a -> b : 라벨 !vh' → { a, b, kind, both, label, route }
+  var EDGE = /^(\S+)\s+(<)?(->|~>|\.\.>)\s+(\S+)\s*(?::\s*(.*?))?\s*(?:!(hv|vh|over))?$/;
+  function parseEdge(text) {
+    var m = EDGE.exec(String(text).trim());
+    if (!m) return null;
+    return { a: m[1], both: !!m[2], kind: m[3] === '->' ? 'flow' : m[3] === '~>' ? 'side' : 'dash', b: m[4], label: (m[5] || '').trim(), route: m[6] || '', src: text };
+  }
+
+  // 'a b c : 이름 @150' → { ids, label, hue }
+  function parseGroup(text) {
+    var s = String(text), i = s.indexOf(':');
+    var ids = (i < 0 ? s : s.slice(0, i)).trim().split(/\s+/);
+    var label = i < 0 ? '' : s.slice(i + 1).trim(), hue = null;
+    var m = /\s*@(\d+)$/.exec(label);
+    if (m) { hue = +m[1]; label = label.slice(0, m.index).trim(); }
+    return { ids: ids, label: label, hue: hue };
+  }
+
+  // 글자 너비 어림 (선 위의 글자가 자리에 들어가는지 검사할 때 쓴다). 한글 · 한자는 한 글자 = 글자 크기
+  function textW(s, px) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) w += s.charCodeAt(i) > 0x2E7F ? px * 1.02 : px * 0.64;
+    return w;
+  }
+
+  // 배치가 없는 개념을 위한 기본 배치: 한 줄에 최대 5칸씩, 선 없음
+  function autoDia(ids) {
+    var rows = [];
+    for (var i = 0; i < ids.length; i += 5) rows.push(ids.slice(i, i + 5).join(' '));
+    return { rows: rows.length ? rows : ['.'], edges: [], groups: [], auto: true };
+  }
+
+  // 꺾인 점들을 둥근 모서리의 SVG 길로 바꾼다
+  function pathOf(pts) {
+    var d = 'M' + pts[0][0] + ' ' + pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      var x = pts[i][0], y = pts[i][1];
+      if (i === pts.length - 1) { d += ' L' + x + ' ' + y; break; }
+      var px = pts[i - 1][0], py = pts[i - 1][1], nx = pts[i + 1][0], ny = pts[i + 1][1];
+      var r = Math.min(G.R, (Math.abs(x - px) + Math.abs(y - py)) / 2, (Math.abs(nx - x) + Math.abs(ny - y)) / 2);
+      var ux = Math.sign(x - px), uy = Math.sign(y - py), vx = Math.sign(nx - x), vy = Math.sign(ny - y);
+      d += ' L' + (x - ux * r) + ' ' + (y - uy * r) + ' Q' + x + ' ' + y + ' ' + (x + vx * r) + ' ' + (y + vy * r);
+    }
+    return d;
+  }
+
+  function layout(dia) {
+    var P = parseRows(dia.rows);
+    var problems = P.errors.map(function (m) { return { level: 'error', msg: m }; });
+    var cells = {}, occ = {};
+    P.ids.forEach(function (id) {
+      var p = P.at[id], x0 = G.PAD + p.c * G.CW, y0 = G.PAD + p.r * G.CH;
+      cells[id] = { id: id, c: p.c, r: p.r, x0: x0, y0: y0, cx: x0 + G.CW / 2, cy: y0 + G.TILE_TOP + G.TILE / 2 };
+      occ[p.c + ',' + p.r] = id;
+    });
+    var free = function (c, r) { return !occ[c + ',' + r]; };
+    var T = G.TILE / 2 + G.GAP;                              // 타일 가운데 → 선이 닿는 곳
+    var top = function (n) { return n.cy - T; };             // 타일 위쪽 연결점
+    var bottom = function (n) { return n.y0 + G.BOTTOM; };   // 글자 아래 연결점
+
+    // ── 선 ──
+    var parsed = [];
+    (dia.edges || []).forEach(function (text) {
+      var e = parseEdge(text);
+      if (!e) { problems.push({ level: 'error', msg: '선을 읽을 수 없다: "' + text + '"  (예: a -> b : 라벨)' }); return; }
+      if (!cells[e.a] || !cells[e.b]) { problems.push({ level: 'error', msg: '선의 끝이 rows 에 없다: "' + text + '"' }); return; }
+      if (e.a === e.b) { problems.push({ level: 'error', msg: '자기 자신으로 가는 선: "' + text + '"' }); return; }
+      parsed.push(e);
+    });
+    // 같은 두 칸을 잇는 선이 둘이면 서로 벌린다 (첫 선은 위 · 왼쪽, 둘째 선은 아래 · 오른쪽)
+    var seen = {};
+    parsed.forEach(function (e) {
+      var key = [e.a, e.b].sort().join('|');
+      (seen[key] = seen[key] || []).push(e);
+    });
+    Object.keys(seen).forEach(function (key) {
+      var list = seen[key];
+      if (list.length === 2) { list[0].shift = -G.PAIR; list[1].shift = G.PAIR; }
+      if (list.length > 2) problems.push({ level: 'error', msg: '같은 두 칸을 잇는 선이 3개 이상: ' + key });
+    });
+
+    var edges = parsed.map(function (e) {
+      var A = cells[e.a], B = cells[e.b], sh = e.shift || 0;
+      var dc = Math.sign(B.c - A.c), dr = Math.sign(B.r - A.r), pts, c, r, clear = true;
+      if (A.r === B.r) {                                   // 같은 행
+        for (c = A.c + dc; c !== B.c; c += dc) if (!free(c, A.r)) clear = false;
+        if (e.route === 'over' || !clear) {                // 사이에 칸이 있으면 타일 위로 돌아간다
+          var ly = A.y0 + G.LANE;
+          pts = [[A.cx, top(A)], [A.cx, ly], [B.cx, ly], [B.cx, top(B)]];
+          if (!clear && e.route !== 'over') problems.push({ level: 'warn', msg: '사이에 칸이 있어 위로 돌아간다 (묶음 이름과 겹치는지 확인): "' + e.src + '"' });
+        } else pts = [[A.cx + dc * T, A.cy + sh], [B.cx - dc * T, B.cy + sh]];
+      } else if (A.c === B.c) {                            // 같은 열
+        for (r = A.r + dr; r !== B.r; r += dr) if (!free(A.c, r)) clear = false;
+        if (!clear) problems.push({ level: 'error', msg: '세로 선이 사이의 칸을 지나간다: "' + e.src + '"' });
+        pts = dr > 0 ? [[A.cx + sh, bottom(A)], [B.cx + sh, top(B)]] : [[A.cx + sh, top(A)], [B.cx + sh, bottom(B)]];
+      } else {                                             // 대각선 → 한 번 꺾는다
+        var hvFree = true, vhFree = true;
+        for (c = A.c + dc; ; c += dc) { if (!free(c, A.r)) hvFree = false; if (c === B.c) break; }   // 가로로 먼저: A 의 행을 따라 B 의 열까지
+        for (r = A.r + dr; r !== B.r; r += dr) if (!free(B.c, r)) hvFree = false;                     //              그다음 B 의 열을 따라
+        for (r = A.r + dr; ; r += dr) { if (!free(A.c, r)) vhFree = false; if (r === B.r) break; }   // 세로로 먼저: A 의 열을 따라 B 의 행까지
+        for (c = A.c + dc; c !== B.c; c += dc) if (!free(c, B.r)) vhFree = false;                     //              그다음 B 의 행을 따라
+        var mode = e.route === 'hv' || e.route === 'vh' ? e.route : hvFree ? 'hv' : vhFree ? 'vh' : 'hv';
+        if ((mode === 'hv' && !hvFree) || (mode === 'vh' && !vhFree)) problems.push({ level: 'error', msg: '꺾인 선이 다른 칸을 지나간다 (칸을 옮기거나 !hv · !vh 로 바꿔 보라): "' + e.src + '"' });
+        pts = mode === 'hv'
+          ? [[A.cx + dc * T, A.cy], [B.cx, A.cy], [B.cx, dr > 0 ? top(B) : bottom(B)]]
+          : [[A.cx, dr > 0 ? bottom(A) : top(A)], [A.cx, B.cy], [B.cx - dc * T, B.cy]];
+      }
+      // 라벨은 가장 긴 구간에: 가로면 선 위(둘째 선은 아래), 세로면 선 오른쪽(첫째 선은 왼쪽)
+      var best = 0, len = -1, i, l;
+      for (i = 0; i < pts.length - 1; i++) { l = Math.abs(pts[i + 1][0] - pts[i][0]) + Math.abs(pts[i + 1][1] - pts[i][1]); if (l > len) { len = l; best = i; } }
+      var p1 = pts[best], p2 = pts[best + 1], lx, ly2, anchor;
+      if (p1[1] === p2[1]) { lx = (p1[0] + p2[0]) / 2; ly2 = sh > 0 ? p1[1] + 15 : p1[1] - 7; anchor = 'middle'; }
+      else if (sh < 0) { lx = p1[0] - 8; ly2 = (p1[1] + p2[1]) / 2; anchor = 'end'; }
+      else { lx = p1[0] + 8; ly2 = (p1[1] + p2[1]) / 2; anchor = 'start'; }
+      return { a: e.a, b: e.b, kind: e.kind, both: e.both, label: e.label, src: e.src, pts: pts, d: pathOf(pts), lx: lx, ly: ly2, anchor: anchor, seg: len, horiz: p1[1] === p2[1] };
+    });
+
+    // ── 묶음 ──
+    var groups = [];
+    (dia.groups || []).forEach(function (text) {
+      var g = parseGroup(text), minC = 1e9, maxC = -1, minR = 1e9, maxR = -1, ok = true;
+      g.ids.forEach(function (id) {
+        var n = cells[id];
+        if (!n) { problems.push({ level: 'error', msg: '묶음에 든 칸이 rows 에 없다: ' + id + '  ("' + text + '")' }); ok = false; return; }
+        minC = Math.min(minC, n.c); maxC = Math.max(maxC, n.c); minR = Math.min(minR, n.r); maxR = Math.max(maxR, n.r);
+      });
+      if (!ok) return;
+      // 묶음 상자 안에 든 다른 칸이 있으면 알린다 (그 칸도 묶음에 든 것처럼 보인다)
+      P.ids.forEach(function (id) {
+        var n = cells[id];
+        if (g.ids.indexOf(id) < 0 && n.c >= minC && n.c <= maxC && n.r >= minR && n.r <= maxR) problems.push({ level: 'warn', msg: '묶음 "' + g.label + '" 상자 안에 묶음에 없는 칸이 있다: ' + id });
+      });
+      groups.push({ ids: g.ids, label: g.label, hue: g.hue, c0: minC, c1: maxC, r0: minR, r1: maxR,
+        x: G.PAD + minC * G.CW + G.INSET, y: G.PAD + minR * G.CH + G.INSET,
+        w: (maxC - minC + 1) * G.CW - 2 * G.INSET, h: (maxR - minR + 1) * G.CH - 2 * G.INSET });
+    });
+    groups.forEach(function (a, i) {
+      groups.forEach(function (b, j) {
+        if (j <= i) return;
+        if (a.c0 <= b.c1 && b.c0 <= a.c1 && a.r0 <= b.r1 && b.r0 <= a.r1) problems.push({ level: 'warn', msg: '묶음 두 개가 겹친다: "' + a.label + '" · "' + b.label + '"' });
+      });
+    });
+
+    var out = { w: G.PAD * 2 + Math.max(P.cols, 1) * G.CW, h: G.PAD * 2 + Math.max(P.rows, 1) * G.CH - 14, cols: P.cols, rows: P.rows, ids: P.ids, cells: cells, edges: edges, groups: groups, problems: problems };
+    check(out);
+    return out;
+  }
+
+  // ── 기하 검사: 선이 칸을 지나가는지, 선끼리 겹치는지, 라벨이 자리에 들어가는지 ──
+  function check(lay) {
+    var rects = [];                                         // 칸마다 타일 · 글자 두 상자
+    lay.ids.forEach(function (id) {
+      var n = lay.cells[id];
+      rects.push({ id: id, x: n.cx - G.TILE / 2, y: n.cy - G.TILE / 2, w: G.TILE, h: G.TILE });
+      rects.push({ id: id, x: n.cx - G.NODE_W / 2, y: n.y0 + G.LABEL_TOP, w: G.NODE_W, h: G.BOTTOM - G.LABEL_TOP - 4 });
+    });
+    var hit = function (x1, y1, x2, y2, q) {                // 가로 · 세로 선분이 상자 안쪽을 지나는가
+      var ax = Math.min(x1, x2), bx = Math.max(x1, x2), ay = Math.min(y1, y2), by = Math.max(y1, y2);
+      return ax < q.x + q.w - 1 && bx > q.x + 1 && ay < q.y + q.h - 1 && by > q.y + 1;
+    };
+    var segs = [];
+    lay.edges.forEach(function (e, ei) {
+      for (var i = 0; i < e.pts.length - 1; i++) {
+        var a = e.pts[i], b = e.pts[i + 1];
+        segs.push({ e: e, ei: ei, x1: a[0], y1: a[1], x2: b[0], y2: b[1], h: a[1] === b[1] });
+        rects.forEach(function (q) {
+          if (q.id === e.a || q.id === e.b) return;
+          if (hit(a[0], a[1], b[0], b[1], q)) lay.problems.push({ level: 'error', msg: '선이 칸 "' + q.id + '" 을(를) 지나간다: "' + e.src + '"' });
+        });
+      }
+      // 라벨이 구간보다 길면 옆 칸 글자와 겹칠 수 있다
+      if (e.label) {
+        var w = textW(e.label, 10.5);
+        if (e.horiz && w > e.seg - 6) lay.problems.push({ level: 'warn', msg: '라벨이 선보다 길다 (' + Math.round(w) + 'px > ' + Math.round(e.seg) + 'px): "' + e.src + '"' });
+        if (!e.horiz && w > G.CW / 2 - 14) lay.problems.push({ level: 'warn', msg: '세로 선의 라벨이 길어 옆 칸과 겹칠 수 있다 (' + Math.round(w) + 'px): "' + e.src + '"' });
+      }
+    });
+    for (var i = 0; i < segs.length; i++) for (var j = i + 1; j < segs.length; j++) {
+      var s = segs[i], t = segs[j];
+      if (s.ei === t.ei) continue;
+      if (s.h && t.h && Math.abs(s.y1 - t.y1) < 3) {
+        if (Math.min(Math.max(s.x1, s.x2), Math.max(t.x1, t.x2)) - Math.max(Math.min(s.x1, s.x2), Math.min(t.x1, t.x2)) > 6) lay.problems.push({ level: 'warn', msg: '두 선이 같은 길에서 겹친다: "' + s.e.src + '" · "' + t.e.src + '"' });
+      } else if (!s.h && !t.h && Math.abs(s.x1 - t.x1) < 3) {
+        if (Math.min(Math.max(s.y1, s.y2), Math.max(t.y1, t.y2)) - Math.max(Math.min(s.y1, s.y2), Math.min(t.y1, t.y2)) > 6) lay.problems.push({ level: 'warn', msg: '두 선이 같은 길에서 겹친다: "' + s.e.src + '" · "' + t.e.src + '"' });
+      } else if (s.h !== t.h) {                              // 가로와 세로가 가운데에서 만나면 엇갈림
+        var hz = s.h ? s : t, vt = s.h ? t : s;
+        var x = vt.x1, y = hz.y1;
+        if (x > Math.min(hz.x1, hz.x2) + 2 && x < Math.max(hz.x1, hz.x2) - 2 && y > Math.min(vt.y1, vt.y2) + 2 && y < Math.max(vt.y1, vt.y2) - 2) lay.problems.push({ level: 'warn', msg: '두 선이 엇갈린다: "' + s.e.src + '" · "' + t.e.src + '"' });
+      }
+    }
+  }
+
+  return { G: G, parseRows: parseRows, parseEdge: parseEdge, parseGroup: parseGroup, autoDia: autoDia, layout: layout, textW: textW };
+})();
+
+window.ATLAS = {"config":{"root":"mini-gpt","title":"mini GPT 구성도","kicker":"stack-diagram / NSMC 리뷰 텍스트 → token → Transformer → 다음 token · 감성 분류","note":"과제 문서와 gpt-lab-v2 저장소의 src/ 를 읽고 정리했다. TODO 함수의 정답 코드는 넣지 않았다 — 코드 조각은 제공 코드와 과제 문서에 있는 것만 옮겼다.","files":{"bpe.py":{"id":"bpe","path":"src/bpe.py"},"dataset.py":{"id":"dataset","path":"src/dataset.py"},"attention_practice.py":{"id":"attention","path":"src/attention_practice.py"},"attention.py":{"id":"mha","path":"src/attention.py"},"model.py":{"id":"gpt-model","path":"src/model.py"},"train.py":{"id":"training","path":"src/train.py"},"finetune.py":{"id":"finetune","path":"src/finetune.py"},"configs.py":{"id":"run-scales","path":"src/configs.py"},"utils.py":{"id":"shape-trace","path":"src/utils.py"},"download_data.py":{"id":"download-data","path":"download_data.py"}}},"nodes":[{"id":"mini-gpt","up":null,"t":"mini GPT LLM 과제","en":"gpt-lab-v2 · next-token LM · sentiment","s":"NSMC 영화 리뷰로 작은 GPT를 직접 만들어, 글자가 token → attention → 다음 token 예측 → 문장 분류로 이어지는 흐름을 손으로 확인하는 과제.","d":"목표는 좋은 문장이나 높은 정확도가 아니라 **각 부품이 왜 필요한지 설명할 수 있는 것**이다. 생성 문장이 어색하고 분류 정확도가 낮아도 실패가 아니다.\n\n- 데이터: [[nsmc-data]] 리뷰 텍스트로 사전 학습하고, 같은 리뷰의 긍정·부정 라벨로 분류를 학습한다.\n- 순서: [[bpe]] → [[dataset]] → [[embedding]] → [[attention]] → [[mha]] → [[block]] → [[gpt-model]] → [[training]] · [[generation]] → [[finetune]].\n- 규모: 계산 하나(Unit)에서 전체 pipeline(Smoke) → Light → Basic 으로 넓힌다 — [[run-scales]].\n\n직접 구현하는 것은 신경망 계산의 핵심 TODO뿐이고, 학습 루프 · checkpoint · sampling 같은 보조 코드는 제공된다. 진행 규칙은 [[workflow]], 출발점이 되는 개념은 [[day1-llm]].","h":256,"i":"map","dia":{"rows":["nsmc-data bpe       dataset   embedding  attention",".         day1-llm  workflow  .          mha",".         finetune  training  gpt-model  block",".         .         .         generation ."],"edges":["nsmc-data -> bpe : 리뷰 텍스트","bpe -> dataset : token ID","dataset -> embedding : (B, T)","embedding -> attention : (B, T, C)","attention -> mha : 재사용","mha -> block : att","block -> gpt-model : × n_layers","gpt-model -> training : logits","training -> finetune : backbone","gpt-model ~> generation : 다음 token","nsmc-data ..> finetune : 감성 라벨"],"groups":["day1-llm workflow : 모든 Day의 바탕"],"steps":["[[download-data]]가 NSMC를 [[lm-text|사전 학습 텍스트]]와 [[sentiment-jsonl|감성 분류 데이터]]로 나눈다.","Day 2: [[bpe-train]]이 자주 붙는 byte 쌍을 합쳐 vocabulary를 배우고, [[bpe-encode]]가 텍스트를 token ID로 바꾼다.","Day 3: [[sliding-window]]가 ID 목록을 잘라 [[next-token-shift|한 칸 어긋난]] (input, target) 쌍을 만든다.","Day 3·7: [[tok-emb]]와 [[pos-emb]]를 더해 (B, T, C) 벡터가 된다.","Day 4: [[attn-scores]] → [[causal-mask]] → [[scaling]] → [[softmax]] → [[context-vec]].","Day 5: [[head-split]] → Day 4 함수 → [[head-merge]] → [[out-proj]].","Day 6: [[layernorm]] · [[feedforward]] · [[shortcut]]으로 [[block]] 하나를 완성한다.","Day 7: [[gpt-model]]이 [[logits]]를 내고, [[calc-loss]]로 학습하며, [[generation|greedy 생성]]으로 문장을 이어 쓴다.","Day 8: [[head-swap]]과 [[last-nonpad]]로 같은 backbone을 감성 분류에 재사용한다."],"legend":{"flow":"데이터 · 구현 순서","side":"사용","dash":"라벨 데이터"}}},{"id":"nsmc-data","up":"mini-gpt","t":"NSMC 데이터","en":"NAVER Sentiment Movie Corpus","s":"사전 학습용 리뷰 텍스트와 감성 분류용 라벨 데이터를 한 원본에서 만든다.","d":"원본은 [[nsmc-source]]이고, [[download-data]]가 이를 두 갈래로 나눈다.\n\n- 라벨을 버린 리뷰 텍스트 → [[lm-text]] (다음 token 예측용, 라벨이 필요 없다)\n- 리뷰 + 0/1 라벨 → [[sentiment-jsonl]] (감성 분류용)\n\n처음부터 전체를 쓰지 않고 [[run-scales|실행 규모]]에 따라 앞쪽 일부만 잘라 쓴다.","h":205,"i":"database","dia":{"rows":["nsmc-source download-data lm-text          run-scales",".           .             sentiment-jsonl  ."],"edges":["nsmc-source -> download-data : TSV","download-data -> lm-text : 리뷰만","download-data ~> sentiment-jsonl : 리뷰 + 라벨","lm-text -> run-scales : 앞부분만"],"groups":[]}},{"id":"nsmc-source","up":"nsmc-data","t":"NSMC 원본","en":"e9t/nsmc · ratings_train/test.txt","s":"네이버 영화 리뷰 원문과 감성 라벨(부정 0, 긍정 1)이 탭으로 구분된 공개 말뭉치.","d":"컬럼은 «id», «document», «label» 셋이다. 라이선스는 CC0 1.0이라 자유롭게 쓸 수 있다.\n\n리뷰가 짧고 구어체(«ㅋㅋ», 맞춤법 파괴, 이모티콘)가 많아서 [[utf8-bytes|byte-level]] 토크나이저가 처음 보는 표기도 \u003cunk> 없이 처리한다는 장점이 잘 드러난다.","h":343,"g":"NSMC"},{"id":"download-data","up":"nsmc-data","t":"download_data.py","en":"prepare_data · _write_lm_files","s":"NSMC를 내려받아 사전 학습 텍스트와 감성 분류 JSONL 다섯 파일을 만든다.","d":"train TSV를 seed 42로 섞은 뒤 8%를 분류 val로 떼고, 나머지에서 사전 학습 텍스트(최대 150만 자)를 만든다.\n\n**분류 val/test 리뷰가 사전 학습 텍스트에 섞이지 않게** 분류 train 부분만 [[lm-text]]로 쓴다는 점이 중요하다. 섞이면 backbone이 평가용 문장을 미리 본 셈이 되어 [[accuracy]]가 부풀려진다.\n\n데이터 파일은 commit하지 않는다. Colab 런타임이 끊기면 다시 실행해 만든다.","h":120,"i":"cloud","f":"download_data.py:96","code":"    rng = random.Random(seed)\n    rng.shuffle(train_rows)\n\n    val_size = max(1, int(len(train_rows) * val_ratio))\n    val_rows = train_rows[:val_size]\n    train_rows_for_cls = train_rows[val_size:]\n\n    # 감성 분류 val/test 리뷰가 사전 학습 텍스트에 섞이지 않도록 분류 train 부분만 사용합니다.\n    _write_lm_files(train_rows_for_cls, lm_char_limit=lm_char_limit, val_ratio=val_ratio)\n    _write_jsonl(SENTIMENT_TRAIN_PATH, train_rows_for_cls)\n    _write_jsonl(SENTIMENT_VAL_PATH, val_rows)\n    _write_jsonl(SENTIMENT_TEST_PATH, test_rows)"},{"id":"lm-text","up":"nsmc-data","t":"사전 학습 텍스트","en":"nsmc_lm_train.txt · nsmc_lm_val.txt","s":"리뷰를 줄바꿈으로 이어 붙인 긴 텍스트 — 라벨 없이 다음 token 예측만 배운다.","d":"리뷰 하나가 한 줄이다. 92%는 train, 8%는 val로 나뉜다(전체 약 140만 자).\n\n라벨이 없어도 학습할 수 있는 이유는 [[self-supervised|텍스트 자체가 정답]]이기 때문이다. [[bpe]]가 이 텍스트로 vocabulary를 배우고, [[dataset]]이 이 텍스트를 잘라 (input, target) 쌍을 만든다.","h":258,"i":"file"},{"id":"sentiment-jsonl","up":"nsmc-data","t":"감성 분류 데이터","en":"nsmc_sentiment_{train,val,test}.jsonl","s":"한 줄에 {\"text\", \"label\"} 하나씩 담긴 분류용 train · val · test 파일.","d":"[[finetune]]에서 «load_sentiment_jsonl»로 읽어 «NSMCDataset»에 넣는다. 리뷰는 같은 길이로 [[padding-right|오른쪽에 \u003cpad>를 채워]] batch로 묶인다.\n\ntest는 NSMC의 ratings_test.txt를 그대로 쓴다.","h":35,"i":"table"},{"id":"run-scales","up":"nsmc-data","t":"실행 규모","en":"Unit → Smoke → Light → Basic · configs.py","s":"계산 하나를 검증한 뒤에야 데이터 · vocabulary · context를 단계적으로 넓힌다.","d":"처음부터 큰 학습을 돌리면 버그인지 학습 부족인지 구분할 수 없다. 그래서 [[scale-unit]] → [[scale-smoke]] → [[scale-light]] → [[scale-basic]] 순서로 넓힌다.\n\n- Smoke: 5천 자 · vocab 300 · context 32 · emb 64 · 2층\n- Light: 10만 자 · vocab 1000 · context 64 · emb 128 · 2층\n- Basic: 약 140만 자 · vocab 3000 · context 128 · emb 192 · 4층 · 6 head\n\n규모마다 설정 · 실행 범위 · loss 변화 · 중단한 위치와 이유를 REPORT.md에 적는다. 모델과 토크나이저의 vocab 크기는 [[vocab-match]]로 반드시 맞춘다.","h":173,"i":"gauge","f":"configs.py:11","code":"SMOKE_CONFIG = {\n    \"vocab_size\": 300,\n    \"context_length\": 32,\n    \"emb_dim\": 64,\n    \"n_heads\": 4,\n    \"n_layers\": 2,\n    \"drop_rate\": 0.0,\n    \"qkv_bias\": False,\n}","dia":{"rows":["scale-unit scale-smoke scale-light scale-basic",".          vocab-match .           ."],"edges":["scale-unit -> scale-smoke : 통과하면","scale-smoke -> scale-light : 통과하면","scale-light -> scale-basic : 여건 되면","scale-smoke ~> vocab-match : 먼저 검사"],"groups":[]}},{"id":"scale-unit","up":"run-scales","t":"Unit","en":"tests/ · 수십 token","s":"손으로 확인 가능한 수십 token으로 핵심 계산 하나가 맞는지 본다.","d":"각 Day의 테스트(«pytest tests/test_bpe.py -v» 등)가 여기에 해당한다. GPU가 필요 없다.\n\n예: «get_pair_counts([1, 2, 1, 2, 3])»가 «{(1, 2): 2, (2, 1): 1, (2, 3): 1}»인지, T=3 · D=2 attention을 [[attn-scores|손으로 계산]]한 값과 같은지.","h":311,"g":"Unit"},{"id":"scale-smoke","up":"run-scales","t":"Smoke","en":"5천 자 · vocab 300 · context 32","s":"전체 pipeline이 끝까지 연결되는지 확인하는 가장 작은 실제 실행 — 반드시 돌린다.","d":"제공된 «data/nsmc_bpe_vocab_smoke.json»(merge 40개)을 쓰면 [[bpe-train]]이 막혀도 진행할 수 있다.\n\ndrop_rate가 0.0이라 [[tiny-overfit]] 같은 디버깅에서 결과가 흔들리지 않는다. 처음 loss가 ln(300) ≈ 5.70 근처인지 본다 — [[init-loss]].","h":88,"g":"Smoke"},{"id":"scale-light","up":"run-scales","t":"Light","en":"10만 자 · vocab 1000 · context 64","s":"Smoke 통과 후 데이터 · vocabulary · context를 넓혀 변화를 관찰한다.","d":"Day 8에서 Light 사전 학습을 돌리고 그 backbone으로 [[finetune|감성 분류]]를 다시 학습한다. 5 epoch, batch 8, 학습률 3e-4.\n\n제공된 Light vocabulary가 있다. Apple Silicon CPU 기준으로 직접 학습해도 약 12초다.","h":226,"g":"Light"},{"id":"scale-basic","up":"run-scales","t":"Basic","en":"약 140만 자 · vocab 3000 · context 128","s":"여건이 허락하는 만큼 해 보는 가장 큰 규모 — GPU 권장.","d":"Python으로 pair 빈도를 매번 다시 세는 단순 [[bpe-train|BPE 학습]]은 여기서 느리다: vocabulary 학습 약 9분, encode 약 2~5분(Apple Silicon CPU 기준, Colab CPU는 더 느릴 수 있음).\n\n학습한 vocabulary는 «data/nsmc_bpe_vocab_basic.json»에 저장해 재사용한다 — [[bpe-save-load]]. 끝까지 못 해도 괜찮고, 어디서 왜 멈췄는지를 기록한다.","h":3,"g":"Basic"},{"id":"vocab-match","up":"run-scales","t":"vocab 크기 일치 검사","en":"assert_vocab_match","s":"모델 vocab_size와 토크나이저 어휘 수가 다르면 학습 전에 바로 멈춰 세운다.","d":"둘이 어긋나면 조용히 망가진다.\n\n- 모델이 더 크면: [[tok-emb]]의 일부 행이 영영 쓰이지 않는 죽은 파라미터가 된다.\n- 모델이 더 작으면: 큰 token ID가 들어오는 순간 «IndexError: index out of range in self».\n\n학습 셀 맨 앞에서 같은 규모(Smoke/Light/Basic)의 config와 vocabulary를 쓰는지 확인한다.","h":141,"i":"check","f":"configs.py:57","code":"def assert_vocab_match(config: dict, tokenizer) -> None:\n    n = len(tokenizer.id_to_token)\n    if config[\"vocab_size\"] != n:\n        raise ValueError(\n            f\"모델 vocab_size({config['vocab_size']})와 tokenizer 어휘 수({n})가 다릅니다.\\n\" ...)"},{"id":"bpe","up":"mini-gpt","t":"byte-level BPE","en":"Day 2 · src/bpe.py · BPETokenizer","s":"자주 붙어 나오는 byte 쌍을 하나의 token으로 합쳐 가며, 문자열을 모델이 받을 수 있는 정수 ID 목록으로 바꾼다.","d":"모델은 문자열을 직접 받지 못한다. [[tok-emb]]는 정수 ID로 표를 찾아보는 층이라 먼저 텍스트를 ID로 바꿔야 한다.\n\n- 글자 단위: vocabulary가 작지만 문장이 길어진다.\n- 단어 단위: 처음 보는 단어가 \u003cunk>가 된다.\n- **byte-level BPE**: [[utf8-bytes|byte 256개]]로 시작해 무엇이든 표현하고, 자주 나오는 조각은 [[bpe-train|병합]]해 짧게 만든다.\n\n직접 구현: [[get-pair-counts]], [[merge-pair]], [[bpe-train]]의 while 본문. 나머지([[special-tokens]], [[bpe-encode]], [[bpe-decode]], [[bpe-save-load]])는 제공된다. 교재는 tiktoken을 불러 쓰지만 이 과제는 tiktoken을 쓰지 않는다.","h":285,"g":"BPE","f":"bpe.py:51","dia":{"rows":["special-tokens  utf8-bytes     bpe-train        bpe-encode  bpe-decode","bpe-walkthrough bpe-save-load  get-pair-counts  merge-pair  ."],"edges":["special-tokens ..> utf8-bytes : 0~3 다음","utf8-bytes -> bpe-train : byte ID","bpe-train -> bpe-encode : merges 순서","bpe-encode -> bpe-decode : round-trip","bpe-train ~> get-pair-counts : 매 반복","get-pair-counts ~> merge-pair : 최빈 pair","merge-pair ~> bpe-encode : 재사용"],"groups":["bpe-walkthrough bpe-save-load : 확인 · 재사용"]}},{"id":"special-tokens","up":"bpe","t":"특수 token","en":"\u003cpad> \u003cunk> \u003cbos> \u003ceos> · ID 0~3","s":"ID 0~3에 문장 경계와 빈칸 채우기를 위한 특수 token을 둔다.","d":"- 0 «\u003cpad>»: 길이를 맞추려 채우는 빈칸. [[padding-right]]와 [[last-nonpad]]에서 다시 만난다.\n- 1 «\u003cunk>»: 모르는 것. byte-level이라 실제로는 거의 쓰이지 않는다.\n- 2 «\u003cbos>» · 3 «\u003ceos>»: 문장 시작 · 끝. «encode(..., add_bos_eos=True)»일 때 붙는다.\n\n그래서 byte 0~255는 ID 4~259가 되고(BYTE_OFFSET = 4), 첫 merge token은 260이다. 교재의 «\u003c|endoftext|>», «\u003c|unk|>»와 다르다.","h":63,"i":"flag","f":"bpe.py:15","code":"PAD_TOKEN, UNK_TOKEN, BOS_TOKEN, EOS_TOKEN = \"\u003cpad>\", \"\u003cunk>\", \"\u003cbos>\", \"\u003ceos>\"\nSPECIAL_TOKENS = [PAD_TOKEN, UNK_TOKEN, BOS_TOKEN, EOS_TOKEN]\nSPECIAL_IDS = {t: i for i, t in enumerate(SPECIAL_TOKENS)}\nBYTE_OFFSET = len(SPECIAL_TOKENS)\nNUM_BYTES = 256"},{"id":"utf8-bytes","up":"bpe","t":"UTF-8 byte 변환","en":"str.encode(\"utf-8\") · byte + 4","s":"텍스트를 UTF-8 byte로 바꾸고 각 byte에 4를 더해 기본 token ID로 쓴다.","d":"한글 한 글자는 UTF-8에서 보통 **byte 3개**다.\n\n- «\"한\".encode(\"utf-8\")» → «b'\\xed\\x95\\x9c'»\n- «\"한글\"» → bytes «[237, 149, 156, 234, 184, 128]» → ID «[241, 153, 160, 238, 188, 132]»\n\n한글 · 영문 · 숫자 · 기호 · 이모지가 모두 byte로 표현되므로 처음 보는 단어도 \u003cunk> 없이 처리된다. 대신 한글은 처음에 3배 길어지는데, [[bpe-train]]이 자주 나오는 byte 묶음을 합쳐 다시 줄여 준다.","h":200,"i":"hash"},{"id":"bpe-train","up":"bpe","t":"BPE 학습 루프","en":"BPETokenizer.train · while 본문 (TODO)","s":"가장 자주 붙어 나오는 pair를 새 token으로 등록하고 병합하기를 목표 vocab 크기까지 반복한다.","d":"1~3단계(특수 token, byte 256개, 텍스트 → byte ID)는 제공되고, 반복되는 4~6단계를 직접 쓴다.\n\n- 4) [[get-pair-counts]]로 이웃 pair 빈도를 센다.\n- 5) 최빈 pair를 고른다. **빈도가 같으면 ID가 작은 pair**를 고른다(docstring의 key 규칙). 새 ID는 현재 vocab 크기(260, 261, …)이고, 새 token의 bytes는 두 token bytes를 이어 붙인 것이다. «id_to_token», «token_to_id», «merges» 세 곳을 모두 갱신한 뒤 [[merge-pair]]로 병합한다.\n- 6) 목표 vocab에 닿거나 최빈 빈도가 2 미만이면 멈춘다.\n\n동률 규칙을 지켜야 제공된 vocabulary와 같은 결과가 나온다. [[bpe-encode]]는 «merges»를 학습 순서대로 다시 적용하므로 **merges의 순서가 곧 token ID의 순서**다. 손계산 예는 [[bpe-walkthrough]].","h":338,"i":"loop","f":"bpe.py:77","code":"        self._init_special_tokens()\n        ids = [b + BYTE_OFFSET for b in corpus.encode(\"utf-8\")]\n        while len(self.id_to_token) \u003c self.vocab_size:\n            raise NotImplementedError(\"BPETokenizer.train의 병합 루프를 구현하세요.\")\n        return self"},{"id":"get-pair-counts","up":"bpe","t":"pair 빈도 세기","en":"get_pair_counts (TODO)","s":"이웃한 두 token 쌍이 몇 번 나오는지 센다 — 다음에 무엇을 합칠지 정하는 근거.","d":"torch도 UTF-8도 다루지 않는 순수 함수다. 리스트를 한 칸씩 겹쳐 읽으며 (앞, 뒤) 쌍을 센다.\n\n- «[1, 2, 1, 2, 3]» → «{(1, 2): 2, (2, 1): 1, (2, 3): 1}»\n- «[]» → «{}»\n\n[[bpe-train]]이 매 반복마다 이 함수를 다시 부른다. 매번 전체를 다시 세기 때문에 [[scale-basic]]에서 느려진다.","h":115,"i":"search","f":"bpe.py:22"},{"id":"merge-pair","up":"bpe","t":"pair 병합","en":"merge_pair (TODO)","s":"ids에서 지정한 pair가 나오는 모든 자리를 새 ID 하나로 바꾼 새 리스트를 돌려준다.","d":"왼쪽부터 훑으며, 맞으면 두 칸을 건너뛴다. **겹쳐서 치환하지 않는다.**\n\n- «merge_pair([1, 2, 1, 2, 3], (1, 2), 99)» → «[99, 99, 3]»\n- «merge_pair([5, 5, 5], (5, 5), 99)» → «[99, 5]» (앞의 두 5만 합쳐진다)\n- 없는 pair면 그대로\n\n입력 리스트를 제자리에서 고치지 않는다. 학습([[bpe-train]])과 [[bpe-encode]]가 같은 함수를 쓰므로, 여기가 틀리면 두 곳이 함께 틀린다.","h":253,"i":"link","f":"bpe.py:35"},{"id":"bpe-encode","up":"bpe","t":"encode","en":"BPETokenizer.encode · merges 재적용","s":"새 텍스트를 byte ID로 바꾼 뒤, 학습한 merges를 학습 순서 그대로 다시 적용한다.","d":"k번째 merge의 ID를 260 + k로 계산한다. 그래서 [[bpe-train]]에서 merges 순서와 새 ID 규칙이 어긋나면 encode 결과가 달라진다.\n\n«add_bos_eos=True»이면 앞뒤에 [[special-tokens|\u003cbos>, \u003ceos>]]를 붙인다. 이 결과가 [[dataset]]의 재료다.","h":30,"i":"code","f":"bpe.py:117","code":"    def encode(self, text: str, add_bos_eos: bool = False) -> list[int]:\n        ids = [b + BYTE_OFFSET for b in text.encode(\"utf-8\")]\n        for rank, pair in enumerate(self.merges):\n            ids = merge_pair(ids, pair, BYTE_OFFSET + NUM_BYTES + rank)\n        if add_bos_eos:\n            ids = [self.get_bos_id()] + ids + [self.get_eos_id()]\n        return ids"},{"id":"bpe-decode","up":"bpe","t":"decode · round-trip","en":"BPETokenizer.decode","s":"ID를 원래 byte까지 모두 펼쳐 이어 붙인 뒤, 마지막에 한 번만 UTF-8로 해독한다.","d":"byte를 하나씩 «chr()»로 바꾸면 한글의 중간 byte에서 글자가 깨진다. 그래서 전부 모은 뒤 «bytes(...).decode(\"utf-8\")»를 한 번 부른다.\n\n**round-trip**: «decode(encode(text)) == text»가 늘 성립해야 한다. «\"연기, 음악, 연출 모두 좋음 ㅋㅋ\"», «\"한글 English 123 !?\"» 같은 문장으로 확인한다.","h":168,"i":"swap","f":"bpe.py:125","code":"    def decode(self, ids: list[int], skip_special: bool = True) -> str:\n        out = bytearray()\n        for i in ids:\n            if skip_special and i in (0, 1, 2, 3):\n                continue\n            out += self.id_to_token.get(i, b\"\")\n        return out.decode(\"utf-8\", errors=\"replace\")"},{"id":"bpe-walkthrough","up":"bpe","t":"merge 순서 손계산","en":"\"aaabdaaabac\"","s":"짧은 문자열로 merge가 어떤 순서로 등록되는지 종이에 따라가 본다.","d":"byte token: a=101, b=102, c=103, d=104.\n\n- 1) (a, a) 4회 → 260 = \"aa\"\n- 2) (260, a)와 (a, b)가 2회로 동률 → ID가 작은 (a, b) → 261 = \"ab\"\n- 3) (260, 261) 2회 → 262 = \"aaab\"\n- 4) 남은 pair가 모두 1회 → 중단\n\n결과: «encode(\"aaabdaaabac\") = [262, 104, 262, 101, 103]». 2)의 동률 처리가 [[bpe-train]]의 핵심 규칙이다.","h":305,"i":"pencil"},{"id":"bpe-save-load","up":"bpe","t":"vocabulary 저장 · 불러오기","en":"save · load · data/*.json","s":"학습한 vocabulary와 merges를 JSON으로 저장해 규모별로 재사용한다.","d":"BPE 학습이 막히거나 느리면 제공된 Smoke vocabulary로 Day 3를 진행할 수 있다. 이 경우에도 pair count, 겹치지 않는 병합, merge 순서, round-trip 원리는 설명할 수 있어야 한다.\n\n제공 파일은 [[bpe-train]]과 같은 규칙으로 만들었으므로, 바르게 구현하면 같은 데이터에서 같은 결과가 나온다. [[scale-basic]] vocabulary는 직접 학습해 저장한다.","h":83,"i":"disk","f":"bpe.py:102","code":"tokenizer = BPETokenizer(vocab_size=300)\ntokenizer.load(\"data/nsmc_bpe_vocab_smoke.json\")"},{"id":"dataset","up":"mini-gpt","t":"Next-token Dataset","en":"Day 3 · GPTDatasetV1 · src/dataset.py","s":"긴 token ID 목록을 고정 길이 창으로 잘라, 한 칸 어긋난 (input, target) 쌍을 만든다.","d":"GPT는 \"지금까지의 token으로 다음 token을 맞히는\" 모델이다. 그래서 정답(target)은 입력을 [[next-token-shift|한 칸 뒤로 민 것]]이고, 사람이 라벨을 붙일 필요가 없다 — [[self-supervised]].\n\n직접 구현: «GPTDatasetV1.__init__»의 [[sliding-window]] 루프. «__len__», «__getitem__», [[dataloader]]는 제공된다. 구조는 교재 2.6과 같고, 토크나이저만 Day 2의 [[bpe]]를 넘긴다.","h":315,"i":"grid","f":"dataset.py:11","dia":{"rows":["bpe-encode sliding-window    dataloader  embedding","stride     next-token-shift  last-start  ."],"edges":["bpe-encode -> sliding-window : token ID","sliding-window -> dataloader : (input, target)","dataloader -> embedding : (B, T)","sliding-window ~> next-token-shift : 한 칸 밀기"],"groups":["stride next-token-shift last-start : 창을 정하는 규칙"]}},{"id":"sliding-window","up":"dataset","t":"슬라이딩 윈도","en":"GPTDatasetV1.__init__ 루프 (TODO)","s":"시작 위치를 stride씩 옮기며 max_length 길이의 input 조각과 target 조각을 잘라 담는다.","d":"«token_ids = [10, 11, 12, 13, 14]», «max_length = 3», «stride = 1»이면\n\n- 시작 0: input «[10, 11, 12]» target «[11, 12, 13]»\n- 시작 1: input «[11, 12, 13]» target «[12, 13, 14]»\n\n시작 2는 target에 14 다음 칸이 필요하므로 만들 수 없다 — [[last-start]]. 각 조각은 torch.tensor로 바꿔 «self.input_ids», «self.target_ids»에 넣는다.","h":93,"i":"sliders","f":"dataset.py:18"},{"id":"next-token-shift","up":"dataset","t":"input · target 한 칸 shift","en":"target = input shifted by 1","s":"target[i]는 input[i] 바로 다음 token이다 — 한 창에서 T개의 예측 문제가 동시에 생긴다.","d":"길이 T 창 하나에는 \"첫 token 다음은?\", \"두 token 다음은?\" … 처럼 T개의 문제가 들어 있다. [[causal-mask]]가 위치 i가 i 이후를 못 보게 막아 주기 때문에 이 T개를 한 번의 forward로 함께 학습할 수 있다.\n\n[[calc-loss]]는 (B, T)개의 위치 각각에서 vocabulary 전체 중 정답 token의 확률을 높이도록 cross entropy를 계산한다.","h":230,"i":"send"},{"id":"stride","up":"dataset","t":"stride","en":"시작 위치 간격","s":"다음 창의 시작 위치를 몇 칸 옮길지 — 창끼리 얼마나 겹칠지를 정한다.","d":"- «stride = 1»: 거의 모든 위치에서 창이 시작된다. 샘플은 많지만 서로 매우 비슷하다.\n- «stride = max_length»: 창이 겹치지 않는다. 데이터를 한 번씩만 본다.\n\n교재와 같이 stride가 작을수록 겹침이 많아 과적합 위험이 커진다. 시작 위치는 0, stride, 2·stride, … 이다.","h":8,"i":"route"},{"id":"last-start","up":"dataset","t":"마지막 시작 위치","en":"start + max_length \u003c len","s":"target이 한 칸 더 필요하므로, 마지막 창에서도 시작 + max_length 위치의 token이 있어야 한다.","d":"이 조건을 놓치면 마지막 target이 짧아져 tensor 길이가 어긋나거나, 반대로 만들 수 있는 창 하나를 빠뜨린다. 테스트는 샘플 개수로 이것을 확인한다.\n\nSmoke처럼 텍스트가 짧고 context가 길면 창이 하나도 안 나올 수 있다 — 그러면 [[dataloader]]가 비어 [[train-loop]]가 돌지 않는다.","h":145,"i":"flag"},{"id":"dataloader","up":"dataset","t":"DataLoader","en":"create_dataloader_v1 (제공)","s":"Dataset 샘플을 batch로 묶어 (B, T) 모양의 input · target tensor로 내준다.","d":"«drop_last=True»라서 마지막 덜 찬 batch는 버린다. train은 «shuffle=True», 평가에서는 순서를 고정하는 것이 보통이다.\n\n출력 (B, T) 정수 tensor가 [[embedding]]의 입력이다.","h":283,"i":"queue","f":"dataset.py:40","code":"def create_dataloader_v1(txt, tokenizer, batch_size=4, max_length=256, stride=128,\n                         shuffle=True, drop_last=True, num_workers=0):\n    dataset = GPTDatasetV1(txt, tokenizer, max_length, stride)\n    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle,\n                      drop_last=drop_last, num_workers=num_workers)"},{"id":"embedding","up":"mini-gpt","t":"token · position Embedding","en":"Day 3 관찰 · Day 7 GPTModel 안","s":"정수 ID를 학습 가능한 벡터로 바꾸고, 위치 벡터를 더해 \"무엇이 어디에 있는지\"를 함께 담는다.","d":"ID 자체에는 크기 · 거리의 뜻이 없다(ID 300이 ID 299와 비슷한 뜻은 아니다). 그래서 ID마다 C차원 벡터를 하나씩 두고 학습으로 의미를 채운다 — [[tok-emb]].\n\nattention은 순서를 모르는 계산이라 위치 정보를 따로 넣어야 한다 — [[pos-emb]]. 둘을 [[emb-sum|더한 것]]이 Transformer의 입력이다.\n\nDay 3 노트북에서 nn.Embedding으로 직접 더해 보고, 실제 계산은 Day 7 [[gpt-model]]의 forward에서 한다.","h":340,"i":"layers","dia":{"rows":["dataloader tok-emb emb-sum drop-emb block",".          .       pos-emb  .        ."],"edges":["dataloader -> tok-emb : (B, T)","tok-emb -> emb-sum : (B, T, C)","pos-emb -> emb-sum : (T, C)","emb-sum -> drop-emb","drop-emb -> block : (B, T, C)"],"groups":[]}},{"id":"tok-emb","up":"embedding","t":"token embedding","en":"nn.Embedding(vocab_size, emb_dim) · tok_emb","s":"token ID 하나를 표의 한 행(C차원 벡터)으로 찾아 바꾼다 — (B, T) → (B, T, C).","d":"one-hot 벡터에 행렬을 곱한 것과 같지만, 실제로는 표에서 행을 꺼내는 연산이다. 행 수가 vocab_size이므로 [[vocab-match]]가 어긋나면 여기서 «IndexError»가 난다.\n\n같은 token은 문장 어디에 있든 같은 벡터를 받는다. 그래서 [[pos-emb]]가 필요하다.","h":118,"i":"key","f":"model.py:94"},{"id":"pos-emb","up":"embedding","t":"position embedding","en":"nn.Embedding(context_length, emb_dim) · pos_emb","s":"위치 0..T-1마다 학습 가능한 벡터를 하나씩 두어 순서 정보를 준다 — (T) → (T, C).","d":"위치 인덱스는 «torch.arange(T, device=in_idx.device)»처럼 **입력과 같은 device**에 만든다. 안 그러면 GPU에서 오류가 난다.\n\n행이 context_length개뿐이라 그보다 긴 입력은 넣을 수 없다. 그래서 [[context-crop|생성]]에서는 뒤쪽 context_size개만 자르고, [[finetune]]에서는 리뷰 max_length를 context_length 이하로 둔다.","h":255,"i":"pin","f":"model.py:95"},{"id":"emb-sum","up":"embedding","t":"두 embedding 더하기","en":"broadcasting (B,T,C) + (T,C)","s":"(B, T, C) token 벡터에 (T, C) 위치 벡터를 브로드캐스팅으로 더해 batch 전체에 같은 위치 정보를 준다.","d":"shape 흐름:\n\n- input IDs (B, T)\n- token embedding (B, T, C)\n- position index (T) → position vector (T, C)\n- 합 (B, T, C)\n\n이어 붙이지(concat) 않고 더하므로 C는 그대로다. shape는 계산 흐름을 검증하는 수단이지 암기 대상이 아니다.","h":33,"i":"zap"},{"id":"drop-emb","up":"embedding","t":"embedding dropout","en":"drop_emb · drop_rate","s":"학습 중 embedding 합의 일부 값을 무작위로 0으로 만들어 과적합을 줄인다.","d":"Smoke는 drop_rate 0.0, Light · Basic은 0.1이다. «model.eval()»에서는 꺼진다 — [[eval-mode]].\n\n결과가 [[trf-blocks]]의 첫 블록으로 들어간다.","h":170,"i":"filter","f":"model.py:96"},{"id":"attention","up":"mini-gpt","t":"Scaled dot-product attention","en":"Day 4 · src/attention_practice.py","s":"각 token이 다른 token을 얼마나 참고할지 점수를 매기고, 그 비율로 정보를 섞어 새 벡터를 만든다.","d":"한 token의 의미는 주변 token에 따라 달라진다(\"배가 아프다\" vs \"배를 탔다\"). attention은 [[qkv|query와 key]]의 내적으로 관련도를 재고, 그 비율로 [[context-vec|value를 가중합]]한다.\n\n계산 순서(교재와 같은 변수 이름): [[attn-scores]] → [[causal-mask]] → [[scaling]] → [[softmax]] → [[attn-dropout]] → [[context-vec]]. 반환은 «(context_vec, attn_weights)».\n\n교재의 SelfAttention_v2 · CausalAttention은 Q·K·V projection까지 포함한 클래스지만, 이 과제는 Day 5에서 재사용하려고 score부터 가중합까지만 «scaled_dot_product_attention» 함수로 분리했다. 직접 구현하는 TODO이며, multi-head reshape는 넣지 않는다.","h":25,"i":"eye","f":"attention_practice.py:13","dia":{"rows":["qkv  attn-scores  causal-mask  scaling  softmax",".    context-vec  .            .        attn-dropout"],"edges":["qkv -> attn-scores : Q · Kᵀ","attn-scores -> causal-mask : (…, T, T)","causal-mask -> scaling : 미래 = -inf","scaling -> softmax : ÷ √D","softmax -> attn-dropout : weight","attn-dropout -> context-vec : weight @ V","qkv ~> context-vec : V !vh"],"groups":[]}},{"id":"qkv","up":"attention","t":"Query · Key · Value","en":"queries, keys, values (…, T, D)","s":"같은 입력을 세 가지 역할 — 찾는 것(Q), 찾아지는 표지(K), 건네줄 내용(V) — 로 투영한 벡터.","d":"Day 4 함수에서는 이미 W_query · W_key · W_value를 거친 값이 들어온다고 가정한다. 투영 자체는 Day 5의 [[qkv-proj]]가 한다.\n\nDay 4에서는 (B, T, D)로 연습하지만 Day 5에서는 같은 함수에 (B, H, T, D)가 들어온다. 그래서 **마지막 두 축(T, D)만** 써야 한다 — 축 번호를 -1, -2처럼 뒤에서부터 지정한다.","h":163,"g":"QKV"},{"id":"attn-scores","up":"attention","t":"attention score","en":"attn_scores = queries @ keysᵀ","s":"query와 모든 key의 내적으로 (T, T) 관련도 표를 만든다 — 행은 묻는 token, 열은 참고할 token.","d":"행 i, 열 j는 \"token i가 token j를 얼마나 보고 싶은가\"다. keys는 마지막 두 축을 바꿔(transpose) 곱한다. 다른 축을 바꾸면 score shape가 틀린다.\n\nT=3, D=2 같은 작은 tensor로 손계산한 값과 코드 결과를 비교하는 것이 Day 4의 첫 확인이다.","h":300,"i":"grid"},{"id":"causal-mask","up":"attention","t":"causal mask","en":"torch.triu(..., diagonal=1) · True = 가림","s":"미래 위치(대각선 위쪽)의 score를 softmax 전에 -inf로 채워, 각 token이 자기와 과거만 보게 한다.","d":"학습 때는 정답 문장이 통째로 들어오므로, 막지 않으면 위치 i가 정답인 i+1번째 token을 그대로 베낄 수 있다. 그러면 loss는 낮지만 [[generation|생성]]할 때는 미래가 없어 무너진다.\n\n- mask는 bool tensor, **True인 칸이 가릴 위치**다. 반대로 쓰면 미래 weight 테스트가 잡는다.\n- 대각선(자기 자신)은 가리지 않는다.\n- -inf는 softmax 뒤 정확히 0이 된다.\n\n이 불변조건 덕분에 한 창의 T개 예측을 동시에 학습할 수 있다 — [[next-token-shift]]. Day 5에서는 [[mask-slice]]로 넘긴다.","h":78,"i":"lock","code":"# MultiHeadAttention.__init__ (제공) — 미래 위치가 1인 상삼각 행렬\nself.register_buffer(\n    \"mask\", torch.triu(torch.ones(context_length, context_length), diagonal=1))"},{"id":"scaling","up":"attention","t":"scaling ÷ √D","en":"attn_scores / D ** 0.5","s":"score를 √D로 나눠, 차원이 커져도 softmax가 한 칸에만 쏠리지 않게 한다.","d":"D개 성분의 내적은 D가 커질수록 값의 크기(분산)가 커진다. 큰 값이 softmax에 들어가면 거의 one-hot이 되어 gradient가 아주 작아진다.\n\n√D로 나누면 분산이 대략 1로 유지된다. 빼먹으면 scaling 테스트가 잡는다. 과제 문서의 식은 «softmax(mask(attn_scores) / sqrt(D))» — -inf는 나눠도 -inf다.","h":215,"i":"scale"},{"id":"softmax","up":"attention","t":"softmax","en":"key 방향(마지막 축) 정규화","s":"각 행의 score를 0~1 사이, 합이 1인 attention weight로 바꾼다.","d":"softmax 축은 **마지막 축(key 방향)**이다. 다른 축으로 하면 행 합이 1이 아니게 된다 — 테스트가 행 합을 확인한다.\n\n반환하는 «attn_weights»는 softmax 직후, [[attn-dropout]] 적용 전 값이다.","h":353,"i":"filter"},{"id":"attn-dropout","up":"attention","t":"attention dropout","en":"dropout(attn_weights)","s":"가중합에 쓰는 weight에만 dropout을 적용한다 — 반환하는 weight는 dropout 전 값.","d":"특정 token 하나에 과하게 의존하지 않게 한다. Day 5에서는 «self.dropout»을 Day 4 함수에 넘겨 적용하고, 넘기지 않으면 attention dropout 테스트에서 잡힌다.","h":130,"i":"trash"},{"id":"context-vec","up":"attention","t":"context vector","en":"context_vec = attn_weights @ values","s":"weight 비율대로 value 벡터들을 섞은 결과 — 주변 문맥이 반영된 token 표현 (…, T, D).","d":"행 i의 결과는 \"token i가 참고한 token들의 value를 weight만큼 섞은 것\"이다. causal mask 덕분에 미래 value는 weight 0으로 섞이지 않는다.\n\nDay 5에서는 head마다 이것이 나온 뒤 [[head-merge|다시 합쳐진다]].","h":268,"i":"box"},{"id":"mha","up":"mini-gpt","t":"Causal Multi-Head Attention","en":"Day 5 · MultiHeadAttention.forward","s":"feature를 여러 head로 나눠 attention을 동시에 계산하고 다시 합쳐, 서로 다른 관계를 함께 본다.","d":"score · mask · softmax는 Day 4 함수가 이미 처리한다 — [[sdpa-call]]. Day 5에서 새로 익힐 것은 [[head-split]] · [[head-merge]]와 projection이다.\n\n순서: [[qkv-proj]] (B, T, d_out) → [[head-split]] (B, H, T, D) → [[mask-slice]] → [[sdpa-call]] → [[head-merge]] (B, T, d_out) → [[out-proj]].\n\n생성자(W_query · W_key · W_value · out_proj · mask buffer)는 교재 3.6.2와 같이 제공된다. forward에는 «causal_mask»(mask 끄고 비교)와 «return_attention_weights»(head별 weight 확인) 인자가 추가되어 있다. «d_out % num_heads == 0»이어야 한다.","h":55,"i":"people","f":"attention.py:19","code":"        self.head_dim = d_out // num_heads\n        self.W_query = nn.Linear(d_in, d_out, bias=qkv_bias)\n        self.W_key = nn.Linear(d_in, d_out, bias=qkv_bias)\n        self.W_value = nn.Linear(d_in, d_out, bias=qkv_bias)\n        self.out_proj = nn.Linear(d_out, d_out)\n        self.dropout = nn.Dropout(dropout)","dia":{"rows":["qkv-proj       head-split    sdpa-call   head-merge  out-proj","why-multihead  view-pitfall  mask-slice  .           ."],"edges":["qkv-proj -> head-split : (B, T, d_out)","head-split -> sdpa-call : (B, H, T, D)","sdpa-call -> head-merge : (B, H, T, D)","head-merge -> out-proj : (B, T, d_out)","mask-slice ~> sdpa-call : [:T, :T]","view-pitfall ..> head-split : 주의"],"groups":[]}},{"id":"qkv-proj","up":"mha","t":"Q·K·V projection","en":"W_query · W_key · W_value","s":"입력 x (B, T, d_in)를 세 Linear로 각각 투영해 queries · keys · values (B, T, d_out)를 만든다.","d":"세 행렬은 따로 학습된다. 같은 token이라도 \"찾을 때\"와 \"찾아질 때\"와 \"건네줄 때\"의 표현이 달라야 하기 때문이다. qkv_bias는 기본 False.\n\nprojection의 gradient가 흐르는지 테스트가 확인한다 — 계산 graph가 끊기지 않았는지 보는 것이다.","h":193,"i":"cog","f":"attention.py:27"},{"id":"head-split","up":"mha","t":"head 분리","en":"(B, T, d_out) → (B, H, T, D)","s":"각 token의 d_out개 feature를 H개 구간(각 D개)으로 나눈 뒤, head 축을 T 앞으로 옮긴다.","d":"두 단계다: 마지막 축을 (H, D)로 나누고 → head 축과 T 축의 자리를 바꾼다. 그래야 Day 4 함수가 마지막 두 축 (T, D)로 head마다 독립 계산을 한다.\n\n곧바로 (B, H, T, D)로 view하면 shape는 맞지만 틀린다 — [[view-pitfall]].","h":330,"i":"grid"},{"id":"mask-slice","up":"mha","t":"mask 자르기","en":"self.mask.bool()[:T, :T]","s":"context_length 크기로 등록된 mask에서 입력 길이 T만큼만 잘라 bool로 바꿔 넘긴다.","d":"입력은 context_length보다 짧을 수 있다. 자르지 않으면 (T, T) score와 shape가 맞지 않는다.\n\n«causal_mask=False»이면 mask 없이 계산해, mask가 있을 때와 미래 weight가 어떻게 다른지 비교할 수 있다. 원리는 [[causal-mask]].","h":108,"i":"stop"},{"id":"sdpa-call","up":"mha","t":"Day 4 함수 재사용","en":"scaled_dot_product_attention(…, dropout=self.dropout)","s":"(B, H, T, D) 입력을 그대로 Day 4 함수에 넣어 모든 head를 한 번에 계산한다.","d":"Day 4 함수가 마지막 두 축만 쓰도록 만들었기 때문에 앞쪽 차원이 (B)든 (B, H)든 상관없다. 결과는 context_vec (B, H, T, D), attn_weights (B, H, T, T).\n\n테스트는 4차원 입력 결과가 head를 하나씩 계산한 결과와 같은지도 본다. 계산 내용은 [[attention]].","h":245,"i":"refresh"},{"id":"head-merge","up":"mha","t":"head 결합","en":"(B, H, T, D) → (B, T, d_out)","s":"head 분리의 역순으로, 축을 되돌린 뒤 H개 head 결과를 이어 붙여 d_out 차원으로 만든다.","d":"축을 바꾼 tensor는 메모리 배치가 연속이 아니다. 그 상태에서 바로 view하면 «RuntimeError»가 난다 — 연속 메모리로 만든 뒤 모양을 바꾸거나 reshape를 쓴다.\n\n결합 뒤 [[out-proj]]가 head들의 정보를 섞는다.","h":23,"i":"puzzle"},{"id":"out-proj","up":"mha","t":"출력 projection","en":"out_proj · Linear(d_out, d_out)","s":"이어 붙인 head 결과를 한 번 더 선형 변환해 head 사이 정보를 섞는다.","d":"head 결합만으로는 각 head의 결과가 구간별로 따로 놓여 있을 뿐이다. out_proj가 이를 하나의 표현으로 섞는다.\n\n«return_attention_weights=False»이면 context_vec만, True이면 «(context_vec, attn_weights)»를 반환한다. 결과는 [[block]]의 shortcut에 더해진다.","h":160,"i":"send","f":"attention.py:30"},{"id":"view-pitfall","up":"mha","t":"view 함정","en":"shape는 맞는데 값이 섞임","s":"(B, T, d_out)을 곧바로 (B, H, T, D)로 view하면 서로 다른 token의 feature가 한 head에 섞인다.","d":"view는 메모리를 앞에서부터 다시 자를 뿐이다. (B, T, d_out)의 메모리 순서는 token 0의 모든 feature, token 1의 모든 feature, … 이므로, 이를 (H, T, D)로 자르면 head 0의 \"T개 token\"이 실제로는 token 0~(T/H)의 feature 조각이 된다.\n\nshape 확인만으로는 못 잡는 버그라서 테스트가 head 분리 결과의 값을 직접 비교한다. shape는 필요조건이지 충분조건이 아니다.","h":298,"i":"warning"},{"id":"why-multihead","up":"mha","t":"왜 여러 head인가","en":"multiple representation subspaces","s":"한 head는 weight 분포가 하나뿐이라, 여러 head로 문법 · 의미 · 거리 같은 다른 관계를 동시에 본다.","d":"총 차원 d_out은 같게 두고 H개로 나누므로 계산량은 single-head와 비슷하다. Smoke · Light는 4 head, Basic은 6 head다.\n\n«return_attention_weights=True»로 head마다 weight를 꺼내 보면 head별로 다른 위치를 보는지 관찰할 수 있다. 어떤 head는 바로 앞 token, 어떤 head는 문장 처음을 보는 식이다(작은 모델에서는 패턴이 흐릿할 수 있다).","h":75,"i":"layers"},{"id":"block","up":"mini-gpt","t":"TransformerBlock","en":"Day 6 · src/model.py · pre-LN","s":"attention으로 token끼리 정보를 섞고, FeedForward로 token마다 변환하며, 정규화와 shortcut으로 깊게 쌓아도 학습되게 만든 한 층.","d":"attention만으로는 부족하다.\n\n- attention은 섞기만 할 뿐, 섞은 결과를 비선형으로 가공하지 못한다 → [[feedforward]].\n- 층을 쌓을수록 값의 크기가 흔들린다 → [[layernorm]].\n- 층이 깊어지면 gradient가 앞층까지 잘 안 닿는다 → [[shortcut]].\n\n직접 구현: [[layernorm|LayerNorm.forward]], [[feedforward|FeedForward의 self.layers]], «TransformerBlock.forward». 생성자와 [[gelu]]는 제공된다. 교재 4.2~4.5와 같다. 입력과 출력 shape가 (B, T, C)로 같아서 [[trf-blocks|여러 개를 그대로 이어 쌓을 수 있다]].","h":90,"i":"stack","f":"model.py:66","code":"# 과제 문서 7.6절의 데이터 흐름\nshortcut = x\nx = drop_shortcut(att(norm1(x)))\nx = x + shortcut\nshortcut = x\nx = drop_shortcut(ff(norm2(x)))\nx = x + shortcut","dia":{"rows":["pre-ln  layernorm  mha          drop-shortcut  shortcut",".       .          feedforward  .              .",".       .          gelu         .              ."],"edges":["pre-ln ..> layernorm : 순서","layernorm -> mha : norm1","mha -> drop-shortcut","drop-shortcut -> shortcut : + 입력","layernorm ~> feedforward : norm2 !vh","feedforward ~> drop-shortcut !hv","feedforward ~> gelu : 가운데"],"groups":[]}},{"id":"pre-ln","up":"block","t":"pre-LN 순서","en":"norm → sublayer → dropout → + shortcut","s":"정규화를 각 경로 안쪽 맨 앞에 두고, shortcut 길에는 아무것도 거치지 않은 x를 그대로 둔다.","d":"두 경로가 같은 모양이다.\n\n- attention 경로: norm1 → att → drop_shortcut → 입력을 더함\n- FFN 경로: norm2 → ff → drop_shortcut → 입력을 더함\n\nshortcut 길이 정규화를 거치지 않으므로 입력에서 출력까지 막힘없는 길이 남는다. 원래 Transformer 논문은 더한 뒤 정규화(post-LN)했지만, GPT-2 이후로는 pre-LN이 깊은 모델에서 더 안정적으로 학습된다.","h":228,"i":"layout"},{"id":"layernorm","up":"block","t":"LayerNorm","en":"LayerNorm.forward (TODO) · scale · shift","s":"token 벡터 하나의 feature들을 평균 0 · 분산 1로 맞춘 뒤, 학습 가능한 scale · shift를 적용한다.","d":"**batch 방향이 아니라 마지막 차원(feature)**을 정규화한다. 그래서 batch 크기나 다른 token과 무관하게 token마다 따로 계산된다.\n\n- 식: «out = scale * (x - mean) / sqrt(var + eps) + shift»\n- 분산은 편향 분산(unbiased=False)을 써서 nn.LayerNorm과 수치를 맞춘다.\n- eps = 1e-5는 0으로 나누는 것을 막는다.\n\n«return x»로 두면 shape 테스트는 통과하지만 평균 · 표준편차 테스트에서 잡힌다. 블록마다 두 개(norm1, norm2), 모델 끝에 하나([[final-norm]])가 있다.","h":5,"i":"sliders","f":"model.py:22","code":"class LayerNorm(nn.Module):\n    def __init__(self, emb_dim):\n        super().__init__()\n        self.eps = 1e-5\n        self.scale = nn.Parameter(torch.ones(emb_dim))\n        self.shift = nn.Parameter(torch.zeros(emb_dim))"},{"id":"feedforward","up":"block","t":"FeedForward","en":"FeedForward.__init__ self.layers (TODO)","s":"각 token 벡터를 따로 4배로 넓혀 비선형 변환한 뒤 원래 크기로 줄인다.","d":"구성: «Linear(emb_dim, 4 * emb_dim) → GELU → Linear(4 * emb_dim, emb_dim)», nn.Sequential로 정의한다.\n\nattention이 token **사이**에서 정보를 옮긴다면, FFN은 token **하나 안**에서 그 정보를 가공한다. 넓은 중간 공간에서 더 많은 특징을 표현할 수 있다.\n\n[[gelu]]를 빼면 두 Linear가 곱해져 하나의 선형 변환이 되어 버린다 — 비선형성 테스트가 이것을 잡는다.","h":143,"i":"cpu","f":"model.py:51"},{"id":"gelu","up":"block","t":"GELU","en":"tanh 근사 · 교재 4.3 (제공)","s":"ReLU처럼 음수를 꺾되, 음수 쪽에도 작은 기울기가 남는 매끄러운 활성화 함수.","d":"ReLU는 음수 입력에서 기울기가 정확히 0이라 그 뉴런이 학습에서 빠질 수 있다. GELU는 0 근처에서 매끄럽고 음수에도 작은 값이 남는다.\n\n수식을 옮겨 적는 부담을 덜려고 제공된다. [[feedforward]]의 가운데에 넣는다.","h":280,"i":"zap","f":"model.py:43","code":"class GELU(nn.Module):\n    def forward(self, x):\n        return 0.5 * x * (1 + torch.tanh(\n            torch.sqrt(torch.tensor(2.0 / torch.pi)) * (x + 0.044715 * torch.pow(x, 3))))"},{"id":"drop-shortcut","up":"block","t":"drop_shortcut","en":"nn.Dropout(drop_rate)","s":"경로(attention · FFN)의 출력을 shortcut에 더하기 직전에 dropout한다.","d":"두 경로가 같은 dropout 모듈을 쓴다. shortcut 쪽 x에는 적용하지 않는다. «model.eval()»에서는 꺼진다.","h":58,"i":"trash","f":"model.py:76"},{"id":"shortcut","up":"block","t":"shortcut (residual)","en":"x = x + shortcut","s":"경로에 들어가기 직전의 x를 보관했다가 출력에 더해, 정보와 gradient가 곧장 지나가는 길을 만든다.","d":"더하기의 gradient는 1이라, 경로 안의 gradient가 아무리 작아져도 shortcut 길로는 그대로 앞층에 전달된다. 교재 4.4의 실험처럼 shortcut이 없으면 깊은 층에서 앞쪽 층의 gradient가 거의 0이 된다(vanishing gradient).\n\n또 각 경로는 \"입력 전체\"가 아니라 \"입력에 더할 변화량\"만 배우면 된다. shortcut을 빼도 shape 테스트는 통과하지만 residual 테스트에서 잡힌다.","h":195,"i":"link"},{"id":"gpt-model","up":"mini-gpt","t":"GPTModel","en":"Day 7 · GPTModel.forward","s":"token ID (B, T)를 받아 위치마다 vocabulary 전체에 대한 점수 logits (B, T, V)를 낸다.","d":"흐름: in_idx (B, T) → [[embedding|tok_emb + pos_emb]] → [[drop-emb|drop_emb]] → [[trf-blocks]] → [[final-norm]] → [[out-head]] → [[logits]] (B, T, V).\n\nforward는 logits만 반환하고, loss는 [[calc-loss]]가 계산한다(교재와 같은 구조). 속성 이름(tok_emb, pos_emb, drop_emb, trf_blocks, final_norm, out_head)은 finetune.py와 테스트가 그대로 쓰므로 바꾸지 않는다.\n\n직접 구현: «GPTModel.forward»와 [[generation|generate_text_simple]]. 생성자는 제공된다.","h":120,"i":"chip","f":"model.py:91","code":"class GPTModel(nn.Module):\n    def __init__(self, cfg):\n        super().__init__()\n        self.tok_emb = nn.Embedding(cfg[\"vocab_size\"], cfg[\"emb_dim\"])\n        self.pos_emb = nn.Embedding(cfg[\"context_length\"], cfg[\"emb_dim\"])\n        self.drop_emb = nn.Dropout(cfg[\"drop_rate\"])\n        self.trf_blocks = nn.Sequential(\n            *[TransformerBlock(cfg) for _ in range(cfg[\"n_layers\"])])\n        self.final_norm = LayerNorm(cfg[\"emb_dim\"])\n        self.out_head = nn.Linear(cfg[\"emb_dim\"], cfg[\"vocab_size\"], bias=False)","dia":{"rows":["embedding  trf-blocks    final-norm  out-head  logits",".          model-config  .           .         shape-trace"],"edges":["embedding -> trf-blocks : (B, T, C)","trf-blocks -> final-norm","final-norm -> out-head","out-head -> logits : (B, T, V)","model-config ..> trf-blocks : n_layers","shape-trace ..> logits : 확인"],"groups":[]}},{"id":"trf-blocks","up":"gpt-model","t":"Transformer 블록 쌓기","en":"nn.Sequential · n_layers","s":"TransformerBlock n_layers개를 차례로 통과시켜 문맥 표현을 점점 정교하게 만든다.","d":"블록의 입력 · 출력 shape가 (B, T, C)로 같기 때문에 nn.Sequential로 그냥 이어 쌓을 수 있다. Smoke · Light는 2층, Basic은 4층이다. 블록마다 parameter는 따로다.\n\n[[finetune]]에서는 이 중 **마지막 블록만** 다시 학습 가능하게 한다 — [[unfreeze-last]].","h":258,"i":"list","f":"model.py:97"},{"id":"final-norm","up":"gpt-model","t":"final_norm","en":"마지막 LayerNorm","s":"마지막 블록 출력을 한 번 더 정규화해 out_head에 넣기 좋은 크기로 맞춘다.","d":"pre-LN 구조에서는 블록 안 정규화가 경로 앞에만 있어서, 마지막 블록의 출력(shortcut 합)은 정규화되지 않은 채 나온다. 그래서 끝에 하나를 더 둔다. 구현은 [[layernorm]]과 같은 클래스다.\n\n[[unfreeze-last|분류 미세 튜닝]]에서도 학습 대상이다.","h":35,"i":"filter","f":"model.py:99"},{"id":"out-head","up":"gpt-model","t":"out_head","en":"Linear(emb_dim, vocab_size, bias=False)","s":"위치마다 C차원 벡터를 vocab_size개 점수로 바꾼다 — \"다음 token이 각 후보일 점수\".","d":"사전 학습에서는 V개 점수를, [[head-swap|분류에서는 2개 점수]]를 내도록 바꿔 끼운다. 몸통(backbone)은 그대로 두고 머리만 바꾸는 것이 전이 학습의 핵심이다.\n\n선택 심화의 weight tying은 이 행렬과 [[tok-emb]]를 같은 parameter로 묶는 것이다 — parameter 수가 크게 준다.","h":173,"i":"grid","f":"model.py:100"},{"id":"logits","up":"gpt-model","t":"logits","en":"(B, T, V) · softmax 전 점수","s":"확률이 아니라 softmax 전의 날 점수 — 위치 t의 행은 \"t+1번째 token\" 예측이다.","d":"음수도 되고 합이 1도 아니다. 확률이 필요하면 softmax를 거치지만, [[calc-loss|F.cross_entropy]]는 내부에서 log-softmax를 하므로 **logits를 그대로 넘긴다**.\n\n[[generation]]은 마지막 위치 «logits[:, -1, :]»만 쓰고, [[finetune]]은 마지막 non-pad 위치만 쓴다.","h":310,"g":"logits"},{"id":"model-config","up":"gpt-model","t":"모델 설정 dict","en":"vocab_size · context_length · emb_dim · n_heads · n_layers","s":"모든 층의 크기를 정하는 dict 하나 — 규모별로 SMOKE · LIGHT · BASIC_CONFIG가 제공된다.","d":"- vocab_size: [[tok-emb]] 행 수 · [[out-head]] 출력 수. 토크나이저와 같아야 한다 — [[vocab-match]].\n- context_length: [[pos-emb]] 행 수 · mask 크기.\n- emb_dim(C), n_heads(H): head_dim D = C / H.\n- n_layers, drop_rate, qkv_bias.\n\n모든 팀이 같은 baseline에서 시작하도록 고정되어 있다. 크기를 키우기 전에 Unit · Smoke 검증부터 끝낸다.","h":88,"i":"cog","f":"configs.py:11"},{"id":"shape-trace","up":"gpt-model","t":"shape 추적","en":"utils.shape_trace · selfcheck --trace","s":"(B, T) 입력이 (B, T, V) logits가 되기까지 각 단계의 shape를 출력해 계산 흐름을 검증한다.","d":"«python tools/selfcheck.py --day 7 --trace»로 실행한다. 단계마다 기대 shape와 대조하면 어디서 축이 어긋났는지 바로 보인다.\n\n다만 shape가 맞아도 값이 틀릴 수 있다 — [[view-pitfall]]이 대표 예다. shape는 오류를 찾는 도구이지 정답의 증거가 아니다.","h":225,"i":"search","f":"utils.py:32"},{"id":"training","up":"mini-gpt","t":"next-token 사전 학습","en":"Day 7 · src/train.py","s":"logits와 한 칸 밀린 target으로 cross entropy를 재고, 그 gradient로 모든 parameter를 조금씩 고친다.","d":"직접 구현은 [[calc-loss]] 하나(2줄)이고, 학습 루프 · 평가 · checkpoint · sampling · plot은 제공된다.\n\n검증 순서:\n\n- 1) 학습 전 loss가 [[init-loss|ln(vocab_size)]] 근처인지\n- 2) 작은 batch 하나로 [[tiny-overfit]] — loss가 뚜렷이 떨어지는지\n- 3) Smoke 데이터로 짧은 학습이 끝까지 도는지\n- 4) [[generation|greedy 생성]]이 context window를 넘지 않는지\n\nLight · Basic 사전 학습은 Day 8에서 한다. loss 변화와 생성 예시는 바로 REPORT.md에 적는다(Colab이 끊기면 사라진다).","h":150,"i":"gauge","f":"train.py:84","dia":{"rows":["logits     calc-loss     train-loop  eval-mode",".          flatten       checkpoint  .","init-loss  tiny-overfit  .           ."],"edges":["logits -> calc-loss : (B, T, V)","calc-loss -> train-loop : loss","train-loop ~> eval-mode : eval_freq","calc-loss ~> flatten : 펼치기","train-loop ..> checkpoint : epoch마다","init-loss -> tiny-overfit : 다음 확인"],"groups":["init-loss tiny-overfit : 학습 전 디버깅"]}},{"id":"calc-loss","up":"training","t":"next-token cross entropy","en":"train.calc_loss_batch (TODO)","s":"모든 위치에서 정답 token에 준 확률의 -log를 평균 낸 값 — 작을수록 다음 token을 잘 맞힌다.","d":"logits (B, T, V), target (B, T). [[logits]]는 softmax 없이 그대로 넘긴다.\n\nF.cross_entropy는 (N, 클래스 수) 점수와 (N,) 정답을 기대하므로 모양을 맞춰야 한다 — [[flatten]].\n\n[[finetune]]에도 같은 이름 «calc_loss_batch»가 있지만 다른 함수다(그쪽은 제공되며, 마지막 non-pad 위치의 (B, 2) logits와 라벨로 계산한다).","h":288,"g":"CE","f":"train.py:28","code":"def calc_loss_batch(input_batch, target_batch, model, device):\n    # TODO (2줄): 한 batch의 next-token cross entropy  (교재 5.1.2)\n    #   logits  (B, T, vocab_size) = model(input_batch)\n    #   target  (B, T)\n    input_batch, target_batch = input_batch.to(device), target_batch.to(device)\n    raise NotImplementedError(\"calc_loss_batch를 구현하세요.\")"},{"id":"flatten","up":"training","t":"batch · 시간 축 펼치기","en":"flatten(0, 1) · flatten()","s":"(B, T, V) logits와 (B, T) target을 (B·T, V)와 (B·T)로 펼쳐, 위치 하나를 샘플 하나처럼 다룬다.","d":"next-token 학습에서는 B개 문장의 T개 위치가 모두 독립된 분류 문제다. 그래서 두 축을 하나로 합쳐 B·T개 샘플로 만든다.\n\nlogits와 target을 **같은 순서로** 펼쳐야 위치가 짝지어진다. 순서가 어긋나면 loss가 [[init-loss|ln(V)]]와 크게 달라지거나 학습이 안 된다.","h":65,"i":"list"},{"id":"init-loss","up":"training","t":"초기 loss ≈ ln V","en":"ln(300)≈5.70 · ln(1000)≈6.91 · ln(3000)≈8.01","s":"학습 전 모델은 거의 균등하게 찍으므로, loss는 -log(1/V) = ln(V) 근처여야 한다.","d":"무작위 초기화 모델은 V개 후보에 비슷한 확률(약 1/V)을 준다. 정답 확률이 1/V이면 cross entropy는 ln(V).\n\n- Smoke(V=300): 약 5.70\n- Light(V=1000): 약 6.91\n- Basic(V=3000): 약 8.01\n\n크게 다르면 [[flatten]] 순서, softmax를 미리 적용했는지, [[vocab-match]]를 의심한다. 계산 하나로 버그 여러 개를 거르는 가장 싼 검사다.","h":203,"g":"ln V"},{"id":"tiny-overfit","up":"training","t":"tiny-batch overfit","en":"작은 batch 하나 반복","s":"작은 batch 하나만 반복 학습해 loss가 뚜렷이 떨어지는지 보는 디버깅 절차 — 좋은 모델을 만드는 실험이 아니다.","d":"몇 문장을 외우지도 못한다면 token shift → [[gpt-model]] → [[calc-loss]] → backward 중 어딘가에서 계산 graph나 gradient가 끊긴 것이다.\n\n반대로 이걸 통과해도 일반화 성능은 보장되지 않는다. 연결이 되었는지만 알려 준다.","h":340,"i":"check"},{"id":"train-loop","up":"training","t":"학습 루프","en":"train_model_simple (제공)","s":"batch마다 gradient 초기화 → loss → backward → (clipping) → step을 반복하고, 주기적으로 평가한다.","d":"이 순서를 코드에서 찾아 설명할 수 있어야 한다.\n\n- «optimizer.zero_grad()»: 이전 step의 gradient가 누적되지 않게 비운다.\n- «loss.backward()»: 모든 parameter의 gradient를 계산한다.\n- «clip_grad_norm_»: gradient 크기를 grad_clip(1.0) 이하로 자른다(부록 D.3). 갑자기 튀는 update를 막는다.\n- «optimizer.step()»: gradient 방향으로 parameter를 갱신한다.\n\neval_freq step마다 [[eval-mode|평가]]하고, epoch마다 샘플 문장을 생성하고 [[checkpoint]]를 저장한다.","h":118,"i":"loop","f":"train.py:84","code":"        for input_batch, target_batch in train_loader:\n            optimizer.zero_grad()                                  # 이전 step의 gradient 초기화\n            loss = calc_loss_batch(input_batch, target_batch, model, device)\n            loss.backward()                                        # gradient 계산\n            if grad_clip:\n                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip)\n            optimizer.step()                                       # parameter 갱신\n            tokens_seen += input_batch.numel()\n            global_step += 1"},{"id":"eval-mode","up":"training","t":"평가 모드","en":"model.eval() · torch.no_grad() · model.train()","s":"평가할 때는 dropout을 끄고 gradient 기록을 멈춘 뒤, 끝나면 학습 모드로 되돌린다.","d":"- «model.eval()»: [[drop-emb|dropout]]이 꺼져 같은 입력에 같은 출력이 나온다.\n- «torch.no_grad()»: 계산 graph를 만들지 않아 메모리 · 시간을 아낀다.\n- «model.train()»: 평가 후 학습을 계속하려면 반드시 되돌린다. 안 그러면 이후 학습에서 dropout이 꺼진 채로 돈다.\n\ntrain loss와 val loss의 간격이 벌어지면 과적합 신호다.","h":255,"i":"eye","f":"train.py:63","code":"def evaluate_model(model, train_loader, val_loader, device, eval_iter):\n    model.eval()\n    with torch.no_grad():\n        train_loss = calc_loss_loader(train_loader, model, device, num_batches=eval_iter)\n        val_loss = calc_loss_loader(val_loader, model, device, num_batches=eval_iter)\n    model.train()\n    return train_loss, val_loss"},{"id":"checkpoint","up":"training","t":"checkpoint","en":"save_checkpoint · load_checkpoint","s":"model과 optimizer 상태를 함께 저장해, 런타임이 끊겨도 학습을 이어 가거나 backbone을 재사용한다.","d":"Colab 런타임이 끊기면 data/와 checkpoint 파일이 사라진다. optimizer 상태(AdamW의 moment)까지 저장해야 이어서 학습할 때 처음처럼 흔들리지 않는다.\n\nDay 8에서는 Light 사전 학습 checkpoint를 불러 [[finetune]]의 backbone으로 쓴다. checkpoint 파일은 commit하지 않는다.","h":33,"i":"disk","f":"train.py:165","code":"def save_checkpoint(model, optimizer, path):\n    torch.save({\"model_state_dict\": model.state_dict(),\n                \"optimizer_state_dict\": optimizer.state_dict() if optimizer else None}, path)"},{"id":"generation","up":"mini-gpt","t":"greedy 생성","en":"Day 7 · generate_text_simple (TODO)","s":"마지막 위치의 예측에서 가장 점수가 높은 token을 골라 이어 붙이기를 원하는 길이만큼 반복한다.","d":"GPT는 한 번에 한 token씩 만드는 **자기 회귀(autoregressive)** 모델이다. 방금 만든 token이 다음 입력의 일부가 된다.\n\n반복마다: [[context-crop]] → 모델 → [[last-logits]] → [[greedy-argmax]] → [[append-token]]. 입력 (B, T) → 출력 (B, T + max_new_tokens).\n\ngradient가 필요 없으므로 «torch.no_grad()»로 감싼다. temperature · top-k를 붙인 확장판 «generate()»는 제공된다 — [[temp-topk]]. 작은 모델의 생성 문장이 어색한 것은 정상이다.","h":180,"i":"send","f":"model.py:117","dia":{"rows":["context-crop  gpt-model  last-logits  greedy-argmax  .",".             .          .            append-token   temp-topk"],"edges":["context-crop -> gpt-model : 최근 token","gpt-model -> last-logits : (B, T, V)","last-logits -> greedy-argmax : (B, V)","greedy-argmax -> append-token : (B, 1)","append-token -> context-crop : 반복 !hv","temp-topk ..> greedy-argmax : 대신 샘플링 !vh"],"groups":[]}},{"id":"context-crop","up":"generation","t":"context window 자르기","en":"idx[:, -context_size:]","s":"지금까지의 token 중 뒤쪽 context_size개만 모델에 넣는다.","d":"[[pos-emb]]는 context_length개 위치만 알고 있다. 생성이 길어져 이를 넘으면 위치 표를 벗어나 오류가 난다. 그래서 오래된 앞부분을 버리고 최근 것만 본다.\n\n검증 순서 4번 \"context window를 넘지 않는지\"가 바로 이것이다.","h":318,"i":"filter"},{"id":"last-logits","up":"generation","t":"마지막 위치만","en":"logits[:, -1, :] → (B, V)","s":"(B, T, V) logits 중 마지막 위치의 행만 꺼낸다 — 이것이 \"다음 token\" 예측이다.","d":"앞 위치들의 logits는 이미 아는 token들의 예측이라 생성에는 필요 없다. 학습 때는 T개 위치 전부를 [[calc-loss|loss]]에 썼지만, 생성 때는 마지막 하나만 쓴다.\n\n[[causal-mask]] 덕분에 마지막 위치는 입력 전체를 본 유일한 위치다 — [[last-nonpad]]와 같은 이유다.","h":95,"i":"pin"},{"id":"greedy-argmax","up":"generation","t":"greedy 선택","en":"argmax · keepdim → (B, 1)","s":"점수가 가장 높은 token 하나를 고른다 — 무작위성이 없어 같은 입력엔 늘 같은 결과.","d":"softmax는 순서를 바꾸지 않으므로 logits에 바로 argmax를 해도 결과가 같다. 이어 붙이려면 (B, 1) 모양을 유지해야 한다.\n\ngreedy는 같은 구절을 반복하기 쉽다. 다양성이 필요하면 [[temp-topk]].","h":233,"i":"flag"},{"id":"append-token","up":"generation","t":"이어 붙이기","en":"torch.cat((idx, idx_next), dim=1)","s":"고른 token을 시간 축 뒤에 붙여 다음 반복의 입력으로 쓴다.","d":"dim=1(시간 축)으로 붙인다. 반복이 끝나면 길이가 max_new_tokens만큼 늘어난다. 이후 [[bpe-decode]]로 글자로 되돌려 읽는다.","h":10,"i":"link"},{"id":"temp-topk","up":"generation","t":"temperature · top-k","en":"train.generate (제공) · 선택 심화","s":"logits를 temperature로 나눠 분포를 납작/뾰족하게 만들고, 상위 k개로 후보를 제한한 뒤 확률대로 뽑는다.","d":"- temperature \u003c 1: 분포가 뾰족해져 안전한 선택. > 1: 납작해져 다양하지만 엉뚱해진다. 0이면 greedy.\n- top-k: 상위 k개 밖의 logits를 -inf로 만들어 이상한 token이 뽑히지 않게 한다.\n\n선택 심화로 token 분포가 어떻게 바뀌는지 비교해 볼 수 있다(교재 5.3).","h":148,"i":"sliders","f":"train.py:123","code":"        if top_k is not None:\n            top_logits, _ = torch.topk(logits, min(top_k, logits.size(-1)))\n            min_val = top_logits[:, -1:]\n            logits = torch.where(logits \u003c min_val, torch.tensor(float(\"-inf\")).to(logits.device), logits)\n\n        if temperature > 0.0:\n            logits = logits / temperature\n            probs = torch.softmax(logits, dim=-1)\n            idx_next = torch.multinomial(probs, num_samples=1)\n        else:\n            idx_next = torch.argmax(logits, dim=-1, keepdim=True)"},{"id":"finetune","up":"mini-gpt","t":"감성 분류 미세 튜닝","en":"Day 8 · src/finetune.py","s":"다음 token을 예측하던 backbone을 그대로 두고 머리만 2-class로 바꿔, 리뷰가 긍정인지 부정인지 분류한다.","d":"사전 학습으로 리뷰 문장의 패턴을 익힌 [[trf-blocks|몸통]]은 재사용하고, 작은 라벨 데이터([[sentiment-jsonl]])로 일부만 다시 학습한다 — [[pretrain-finetune]].\n\n흐름: review IDs (B, T) → GPTModel([[head-swap|out_head 교체]]) → logits (B, T, 2) → [[last-nonpad]] → (B, 2) → [[cls-loss]] · [[accuracy]].\n\n직접 구현: [[freeze-params|prepare_for_classification]], [[last-nonpad|last_token_logits]]. 데이터 준비 · NSMCDataset · 정확도 · 학습 루프 · classify_review는 제공된다. 교재는 스팸 문자와 OpenAI GPT-2 가중치를 쓰지만, 이 과제는 직접 사전 학습한 backbone을 쓴다. 정확도 임계값은 없다.","h":0,"i":"swap","f":"finetune.py:87","dia":{"rows":["training       freeze-params  head-swap    unfreeze-last","padding-right  .              last-nonpad  cls-loss",".              .              accuracy     ."],"edges":["training -> freeze-params : backbone","freeze-params -> head-swap","head-swap -> unfreeze-last","head-swap -> last-nonpad : (B, T, 2)","padding-right ~> last-nonpad : 오른쪽 pad","last-nonpad -> cls-loss : (B, 2)","last-nonpad ~> accuracy : 평가"],"groups":["freeze-params head-swap unfreeze-last : prepare_for_classification"]}},{"id":"freeze-params","up":"finetune","t":"전체 동결","en":"requires_grad=False · prepare_for_classification (TODO)","s":"먼저 모든 parameter의 gradient를 끈다 — 사전 학습에서 배운 것을 작은 데이터가 망가뜨리지 않게.","d":"prepare_for_classification의 1단계다(교재 6.5). 라벨 데이터가 작으면 전체를 학습할 때 과적합되거나 사전 학습 지식을 잊기 쉽다. 학습할 parameter가 줄어 빠르기도 하다.\n\n그다음 [[head-swap]] → [[unfreeze-last]] 순서로 일부만 다시 연다. 선택 심화로 동결 vs 전체 미세 튜닝의 gradient 차이를 비교해 볼 수 있다.","h":138,"i":"lock","f":"finetune.py:87"},{"id":"head-swap","up":"finetune","t":"out_head 교체","en":"Linear(emb_dim, num_classes)","s":"vocab_size개 점수를 내던 out_head를 2개 점수(부정 · 긍정)를 내는 새 Linear로 바꿔 끼운다.","d":"emb_dim은 기존 [[out-head]]의 입력 크기에서 얻는다. 새로 만든 Linear는 기본적으로 학습 가능하므로 따로 열 필요가 없다.\n\n교체하면 이 모델로는 더 이상 다음 token을 [[generation|생성]]할 수 없다. 출력이 (B, T, V)가 아니라 (B, T, 2)이기 때문이다.","h":275,"i":"swap"},{"id":"unfreeze-last","up":"finetune","t":"마지막 블록 · final_norm 학습","en":"trf_blocks[-1] · final_norm","s":"출력에 가장 가까운 마지막 TransformerBlock과 final_norm만 다시 학습 가능하게 연다.","d":"앞쪽 층은 일반적인 언어 패턴을, 뒤쪽 층은 과제에 특화된 표현을 담는 경향이 있다. 그래서 끝부분만 조금 고쳐 분류에 맞춘다(교재 6.5와 같은 선택).\n\n학습 대상: 새 [[head-swap|out_head]] + 마지막 [[block]] + [[final-norm]]. «utils.count_parameters»로 학습 가능한 parameter 수가 줄었는지 확인할 수 있다.","h":53,"i":"key"},{"id":"padding-right","up":"finetune","t":"오른쪽 padding","en":"NSMCDataset · pad_token_id=0","s":"길이가 다른 리뷰를 batch로 묶으려고 뒤쪽을 \u003cpad>(ID 0)로 채운다.","d":"max_length를 주면 그보다 긴 리뷰는 잘라내고, 짧은 리뷰는 오른쪽에 pad를 붙인다. max_length는 backbone의 context_length 이하로 둔다 — [[pos-emb]]가 그만큼만 위치를 안다.\n\n문제: 교재처럼 마지막 위치 «[:, -1, :]»를 쓰면 짧은 리뷰는 **padding 자리의 출력**을 읽게 된다 → [[last-nonpad]].","h":190,"i":"box","f":"finetune.py:62","code":"        if max_length is None:\n            self.max_length = self._longest_encoded_length()\n        else:\n            self.max_length = max_length\n            self.encoded_texts = [t[:self.max_length] for t in self.encoded_texts]\n        self.encoded_texts = [t + [pad_token_id] * (self.max_length - len(t))\n                              for t in self.encoded_texts]"},{"id":"last-nonpad","up":"finetune","t":"마지막 non-pad 위치","en":"last_token_logits (TODO)","s":"샘플마다 padding이 아닌 마지막 유효 token 위치의 logits만 골라 (B, T, 2) → (B, 2)로 만든다.","d":"**왜 마지막인가**: GPT는 [[causal-mask|causal]]이라 위치 i는 0..i만 본다. 문장 전체를 본 유일한 위치가 마지막 유효 token이다.\n\n**왜 [:, -1, :]가 아닌가**: 뒤쪽이 \u003cpad>면 padding 자리를 읽게 되어, 같은 문장인데 padding 길이만 달라도 결과가 바뀐다. 테스트가 이것을 잡는다.\n\n단계: model 출력 (B, T, 2) → 샘플마다 마지막 유효 위치 (B,) → 그 위치의 logits (B, 2). padding은 오른쪽에 있고, 모두 pad인 샘플은 위치 0을 쓴다.","h":328,"i":"pin","f":"finetune.py:103"},{"id":"cls-loss","up":"finetune","t":"분류 loss","en":"finetune.calc_loss_batch (제공)","s":"고른 (B, 2) logits와 (B,) 라벨로 cross entropy를 계산한다.","d":"Day 7의 [[calc-loss]]와 이름은 같지만 다른 함수다. 펼칠 필요 없이 이미 (N, 클래스 수) · (N,) 모양이다. 학습 전 loss는 ln(2) ≈ 0.69 근처다.\n\n학습 루프 «train_classifier_simple»은 [[train-loop]]과 같은 zero_grad → loss → backward → step 구조이고, epoch마다 [[accuracy]]를 출력한다.","h":105,"i":"scale","f":"finetune.py:145","code":"def calc_loss_batch(input_batch, target_batch, model, device, pad_token_id=0):\n    input_batch, target_batch = input_batch.to(device), target_batch.to(device)\n    logits = last_token_logits(model, input_batch, pad_token_id)\n    return torch.nn.functional.cross_entropy(logits, target_batch)"},{"id":"accuracy","up":"finetune","t":"정확도 · 리뷰 분류","en":"calc_accuracy_loader · classify_review (제공)","s":"(B, 2) logits에서 큰 쪽을 예측 라벨로 골라 맞힌 비율을 재고, 새 리뷰 하나를 \"긍정\"/\"부정\"으로 판정한다.","d":"평가에서는 [[eval-mode|model.eval()과 no_grad]]를 쓴다. «classify_review»는 리뷰를 encode → padding → [[last-nonpad]] → argmax 순서로 처리해 «\"긍정\"»(1) 또는 «\"부정\"»(0)을 돌려준다.\n\nNSMC는 긍정 · 부정이 거의 반반이라 50%가 찍기 수준이다. 정확도 임계값은 없으며, Smoke backbone과 Light backbone의 차이를 관찰하고 기록하는 것이 목적이다.","h":243,"i":"check","f":"finetune.py:125","code":"            with torch.no_grad():\n                logits = last_token_logits(model, input_batch, pad_token_id)\n            predicted_labels = torch.argmax(logits, dim=-1)\n            num_examples += predicted_labels.shape[0]\n            correct_predictions += (predicted_labels == target_batch).sum().item()"},{"id":"day1-llm","up":"mini-gpt","t":"Day 1 · LLM과 GPT 기본 개념","en":"교재 1장 · 코드 없음","s":"LLM이 무엇을 어떻게 학습하고, GPT가 어떤 구조로 한 token씩 문장을 만드는지 큰 그림을 먼저 잡는다.","d":"TODO와 테스트가 없는 날이다. Day 2부터 만들 부품이 전체에서 어떤 역할인지 미리 그려 두고, 개발 환경과 데이터 준비를 마친다(«python tools/selfcheck.py --day 1»).\n\n핵심 연결: [[llm-next-token]]을 [[self-supervised|라벨 없이]] 대량으로 학습한 것이 사전 학습이고, 그 위에 [[pretrain-finetune|미세 튜닝]]을 얹는다. 구조는 [[decoder-only]].","h":258,"i":"book","n":"Day 1 · LLM 기본 개념","dia":{"rows":["decoder-only    llm-next-token  self-supervised  pretrain-finetune","day1-resources  .               .                ."],"edges":["decoder-only -> llm-next-token : 구조","llm-next-token -> self-supervised : 라벨 불필요","self-supervised -> pretrain-finetune : 대량 학습"],"groups":[]}},{"id":"decoder-only","up":"day1-llm","t":"디코더 전용 GPT","en":"decoder-only · BERT vs GPT","s":"Transformer의 디코더만 쌓아, 앞 token만 보고 다음 token을 만드는 자기 회귀 모델.","d":"원래 Transformer는 인코더(입력 이해) + 디코더(출력 생성)다. BERT는 인코더 기반으로 양방향을 보고, GPT는 디코더 기반으로 [[causal-mask|앞쪽만]] 본다.\n\n이 과제의 [[gpt-model]]이 바로 이 구조다. 교재 1.4 · 1.6.","h":36,"g":"GPT"},{"id":"llm-next-token","up":"day1-llm","t":"다음 token 예측","en":"next-token prediction","s":"LLM의 학습 목표는 단 하나 — 앞의 token들로 다음 token의 확률 분포를 맞히는 것.","d":"번역 · 요약 · 질의응답 같은 능력도 이 단순한 목표를 거대한 데이터로 학습한 결과로 나타난다(창발적 능력, 교재 1.6).\n\n과제에서는 [[next-token-shift]]로 데이터를 만들고 [[calc-loss]]로 측정한다.","h":173,"i":"send"},{"id":"self-supervised","up":"day1-llm","t":"자기 지도 학습","en":"self-supervised · 라벨 없음","s":"텍스트 자체에서 정답(다음 token)을 만들어 내므로 사람이 라벨을 붙이지 않아도 학습할 수 있다.","d":"그래서 웹 규모의 텍스트를 그대로 학습에 쓸 수 있다. GPT-3의 사전 학습 데이터는 수천억 token 규모이고, 그만큼 비용이 크다(교재 1.5).\n\n이 과제는 같은 원리를 NSMC 리뷰 140만 자로 축소해 [[run-scales|단계적으로]] 경험한다.","h":311,"i":"loop"},{"id":"pretrain-finetune","up":"day1-llm","t":"사전 학습 → 미세 튜닝","en":"pretraining · fine-tuning","s":"라벨 없는 대량 텍스트로 파운데이션 모델을 만들고, 라벨 있는 작은 데이터로 특정 작업에 맞춘다.","d":"- 사전 학습: [[training]] — 다음 token 예측\n- 미세 튜닝: 지시 따르기 또는 분류. 이 과제는 분류 — [[finetune]]\n\n교재 1.7의 3단계(구현 → 사전 학습 → 미세 튜닝)가 이 과제의 Day 2~7 구현, Day 7~8 사전 학습, Day 8 미세 튜닝과 그대로 대응한다.","h":88,"i":"layers"},{"id":"day1-resources","up":"day1-llm","t":"참고 자료","en":"3Blue1Brown · Karpathy · Transformer Explainer","s":"교재 1장과 함께 그림 · 실험으로 개념을 보충하는 영상과 글.","d":"시간이 부족하면 처음 셋과 Transformer Explainer만 본다.\n\n- 3Blue1Brown, Large Language Models explained briefly (약 8분) — 가장 먼저\n- 3Blue1Brown, Transformers (Deep Learning Ch.5, 약 27분) — embedding, softmax, temperature\n- Andrej Karpathy, Intro to Large Language Models (약 1시간)\n- Transformer Explainer — 브라우저에서 GPT-2 small로 다음 token 확률 · attention · temperature 관찰\n- Jay Alammar, The Illustrated GPT-2 — Day 4~7 복습에도 좋다\n\n선택: Attention Is All You Need(2017), Language Models are Few-Shot Learners(2020).","h":226,"i":"eye"},{"id":"workflow","up":"mini-gpt","t":"진행 방법 · 규칙","en":"branch · PR · 테스트 · REPORT","s":"팀원 모두가 모든 TODO를 각자 branch에서 구현하고, PR 리뷰로 하나를 골라 병합한다.","d":"파일별로 한 명씩 나눠 맡으면 전체 흐름을 놓치므로 나누지 않는다.\n\nDay마다: 개념과 작은 입력 확인 → TODO 구현 → [[day-tests]] · [[selfcheck]] → 원리 · 결과 · 불변조건을 설명할 수 있으면 다음 Day로. Day는 순서 이름일 뿐 하루에 하나씩이라는 뜻이 아니다.\n\n막히면 [[hints]], AI는 [[ai-policy]] 범위 안에서. 결과는 [[report]]에 바로 기록한다.","h":232,"i":"folder","dia":{"rows":["git-branch    day-tests  selfcheck  report","allowed-libs  hints      ai-policy  ."],"edges":["git-branch -> day-tests : 구현 후","day-tests -> selfcheck","selfcheck -> report : 기록","day-tests ~> hints : 막히면","hints ~> ai-policy : 그래도","ai-policy ..> report : 기록 !hv"],"groups":[]}},{"id":"git-branch","up":"workflow","t":"branch · Pull Request","en":"개인 branch · main 직접 push 금지","s":"각자 branch에서 작업하고, 서로의 구현을 PR로 리뷰한 뒤 팀이 고른 하나를 병합한다.","d":"- main/master에는 직접 push하지 않는다.\n- 병합 전에 현재 Day 테스트와 **앞선 Day에서 통과한 테스트**를 함께 확인한다.\n- 데이터 파일, checkpoint, token, 비밀번호, 개인 환경 파일은 commit하지 않는다.","h":10,"i":"diff"},{"id":"day-tests","up":"workflow","t":"현재 Day 테스트 먼저","en":"pytest tests/test_*.py -v","s":"처음엔 전체 테스트가 실패하는 게 정상이므로, 지금 Day의 테스트부터 돌린다.","d":"- Day 2 «test_bpe.py» · Day 3 «test_dataset.py» · Day 4 «test_attention_practice.py» · Day 5 «test_attention.py»\n- Day 6 «pytest tests/test_model.py -v -k \"LayerNorm or FeedForward or TransformerBlock\"»\n- Day 7 «test_model.py», «test_train.py» · Day 8 «test_finetune.py»\n\n«NotImplementedError»가 나오면 현재 Day의 TODO가 남아 있는지 본다. 처음부터 «pytest tests/ -v»만 반복하면 원인 모듈을 찾기 어렵다.","h":147,"i":"check"},{"id":"selfcheck","up":"workflow","t":"selfcheck","en":"tools/selfcheck.py --day N · --trace · --all","s":"Day별 테스트 실행과 개념 자가 점검 질문을 한 번에 돌린다.","d":"- «--day 1»: 개념 질문만(코드 없음)\n- «--day 7 --trace»: [[shape-trace|shape 추적]]까지 출력\n- «--all»: 제출 전 전체 테스트와 개념 질문\n\n실패하면 해당 Day의 핵심 계산과 불변조건부터 다시 확인한다.","h":285,"i":"terminal"},{"id":"report","up":"workflow","t":"REPORT.md · 제출물","en":"완성한 src/ · gpt-lab.ipynb · 테스트 결과 · REPORT.md","s":"규모별 설정 · loss 변화 · 생성 예시 · 중단 위치와 이유, 그리고 참고와 AI 사용을 기록한다.","d":"제출물: 완성한 src/ 코드, 실행 가능한 gpt-lab.ipynb, 전체 테스트 결과, REPORT.md.\n\nColab 런타임이 끊기면 결과가 사라지므로 loss와 생성 예시는 나오는 즉시 적는다. 선택 심화는 성능 순위가 아니라 조건 · 관찰 · 한계를 정확히 설명하는 것이 의미다.","h":62,"i":"file"},{"id":"hints","up":"workflow","t":"HINTS.md","en":"생각할 방향 → 사용할 연산 → 의사 코드","s":"docstring · 작은 입력 · 테스트 메시지로 시도한 뒤에도 막히면 한 단계씩 연다.","d":"TODO의 docstring은 정답이 아니라 입력 · 출력 shape, 지켜야 할 조건, 자주 하는 실수를 알려 준다. 그것으로 먼저 시도한다.\n\n힌트는 세 단계로 나뉘어 있다. 한 단계 열고 다시 시도하고, 사용한 단계를 [[report]]의 \"참고와 AI 사용\"에 기록한다.","h":200,"i":"book"},{"id":"ai-policy","up":"workflow","t":"AI 사용 원칙","en":"개념 · API · 오류 해석만","s":"AI는 개념 이해, PyTorch API 확인, 내 코드의 오류 해석에만 쓰고 TODO 전체 구현은 맡기지 않는다.","d":"받은 설명은 작은 tensor나 테스트로 직접 검증하고 [[report]]의 \"참고와 AI 사용\"에 기록한다. 테스트 정답 코드를 생성해 붙여 넣지 않는다.\n\n이 지도도 같은 원칙으로 만들었다 — TODO 함수의 정답 코드는 넣지 않았다.","h":337,"i":"warning"},{"id":"allowed-libs","up":"workflow","t":"허용 · 금지 라이브러리","en":"torch · numpy · matplotlib · pytest","s":"PyTorch 기본 모듈로만 만든다 — 토크나이저 · 모델 · 학습 라이브러리는 쓰지 않는다.","d":"- 허용: torch, torch.nn, torch.utils.data, numpy, matplotlib, pytest (Python 3.12, PyTorch 2.2 이상)\n- 금지: Hugging Face transformers · datasets · tokenizers, sentencepiece, tiktoken, spacy, nltk, lightning, accelerate, 외부 pretrained model, 외부 tokenizer vocabulary\n\n교재가 tiktoken을 쓰는 부분도 이 과제는 [[bpe]]를 직접 구현해 대신한다.","h":115,"i":"shield"}]};
+/* engine.js — 구성도 지도의 화면 동작
+ *
+ * 재료:  window.ATLAS        빌드가 넣어 준 데이터 { config, nodes }
+ *        AtlasLayout         구성도 배치 계산 (layout.js)
+ *        ATLAS_ICONS         아이콘 (icons.js)
+ *
+ * 화면은 셋이다.
+ *   구성도  #개념id   하위 개념이 있는 개념마다 한 장. 칸 = 하위 개념(과 이웃 개념), 선 = 흐름
+ *   팝업              칸을 누르면 뜬다. 해설 · 코드 · 하위 개념. "구성도로 이동" 으로 내려간다
+ *   트리    #whole-tree     전체 범위를 나무 모양 목록으로
+ * 이동 규칙은 하나다 (go):  하위 개념이 있는 개념 → 그 개념의 구성도
+ *                           없는 개념(잎)        → 부모의 구성도를 열고 그 칸의 팝업을 띄운다
+ */
+(function () {
+  'use strict';
+  const A = window.ATLAS, cfg = A.config, L = window.AtlasLayout, G = L.G, ICONS = window.ATLAS_ICONS || {};
+  const LIST = A.nodes, byId = Object.create(null);
+  const LINK = /\[\[([a-z0-9-]+)(?:\|([^\]]+))?\]\]/g;
+  const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+
+  // ── 1) 데이터에서 계산해 두는 것: 하위 개념 · 경로 · 본문 링크 · 역방향 링크 · 검색용 글 ──
+  LIST.forEach(o => { byId[o.id] = o; o.kids = []; o.back = []; });
+  const ROOT = byId[cfg.root];
+  LIST.forEach(o => { if (o.up) byId[o.up].kids.push(o); });
+  LIST.forEach(o => {
+    o.path = []; for (let p = o; p; p = byId[p.up]) o.path.unshift(p);
+    o.rel = o.rel || [];
+    o.out = [...new Set([...(o.d || '').matchAll(LINK)].map(m => m[1]))].filter(id => byId[id] && id !== o.id);
+    o.find = { t: norm(o.t), en: norm((o.en || '') + ' ' + o.id), s: norm(o.s),
+      d: norm((o.d || '').replace(LINK, (m, id, txt) => txt || (byId[id] ? byId[id].t : '')) + ' ' + (o.code || '')) };
+  });
+  const addBack = (from, id) => { const t = byId[id]; if (t && t !== from && !t.back.includes(from)) t.back.push(from); };
+  LIST.forEach(o => {
+    [...o.out, ...o.rel].forEach(id => addBack(o, id));
+    if (o.dia) L.parseRows(o.dia.rows).ids.forEach(id => { if (byId[id] && byId[id].up !== o.id) addBack(o, id); });   // 다른 구성도에 이웃으로 나온 것도
+  });
+  const DIAGRAMS = LIST.filter(o => o.kids.length);
+
+  // ── 2) 글자 → HTML ──
+  const esc = s => String(s == null ? '' : s).replace(/&(?!(?:lt|gt|amp|quot);)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const attr = s => esc(s).replace(/"/g, '&quot;');
+  const link = (id, txt, cls) => byId[id] ? `<a class="${cls == null ? 'lk' : cls}" href="#${id}">${txt || esc(byId[id].t)}</a>` : `<span>${txt || id}</span>`;
+  // 한 줄 표기: «코드» · **굵게** · [[링크]]
+  const inline = s => esc(s).replace(/«([^»]+)»/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(LINK, (m, id, txt) => link(id, txt));
+  const plain = s => esc(String(s || '').replace(LINK, (m, id, txt) => txt || (byId[id] ? byId[id].t : id))).replace(/«([^»]+)»/g, '<code>$1</code>');
+  // 본문: 빈 줄 = 문단, "- " 로 시작하는 줄 = 목록
+  function prose(src) {
+    let html = '';
+    String(src || '').trim().split(/\n\s*\n/).forEach(block => {
+      let items = [], text = [];
+      const flush = () => {
+        if (text.length) html += `<p>${inline(text.join(' '))}</p>`;
+        if (items.length) html += `<ul>${items.map(i => `<li>${inline(i)}</li>`).join('')}</ul>`;
+        items = []; text = [];
+      };
+      block.split('\n').forEach(line => {
+        if (line.startsWith('- ')) items.push(line.slice(2));
+        else { if (items.length) flush(); text.push(line); }
+      });
+      flush();
+    });
+    return html;
+  }
+  // 타일 안: 아이콘이 있으면 아이콘, 없으면 글자 (글자 수에 맞춰 크기를 줄인다)
+  const glyphPx = g => { const n = [...g].length; return n <= 2 ? 20 : n === 3 ? 17 : n === 4 ? 14 : n === 5 ? 12 : 10; };
+  const tileInner = o => o.i && ICONS[o.i]
+    ? `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[o.i]}</svg>`
+    : `<span class="glyph" style="font-size:${glyphPx(o.g || '·')}px">${esc(o.g || '·')}</span>`;
+  const mini = o => `<span class="mini hue" style="--h:${o.h}" aria-hidden="true">${tileInner(o)}</span>`;
+  const chip = o => `<a class="chip hue" style="--h:${o.h}" href="#${o.id}">${esc(o.t)}</a>`;
+  const chips = list => `<div class="chips">${list.map(x => chip(typeof x === 'string' ? byId[x] : x)).join('')}</div>`;
+  const crumbs = (o, self) => o.path.map((p, i) => (i ? '<span>/</span>' : '') + (p === o && !self ? `<b>${esc(p.t)}</b>` : `<a href="#${p.id}">${esc(p.t)}</a>`)).join('');
+  // 소스 위치 'server.py:53' → 파일을 설명하는 개념으로 가는 링크 + 줄 번호
+  function source(o) {
+    if (!o.f) return null;
+    const i = o.f.lastIndexOf(':'), file = i < 0 ? o.f : o.f.slice(0, i), line = i < 0 ? '' : o.f.slice(i + 1);
+    const m = (cfg.files || {})[file] || {};
+    const shown = esc(m.path || file);
+    return { file: m.id && m.id !== o.id ? link(m.id, shown, '') : shown, line: line };
+  }
+
+  // ── 3) 구성도 ──
+  function canvasHTML(o) {
+    const dia = o.dia || L.autoDia(o.kids.map(k => k.id));
+    const lay = L.layout(dia);
+    let h = '';
+    lay.groups.forEach(g => {
+      const hue = g.hue != null ? g.hue : (byId[g.ids[0]] || o).h;
+      h += `<div class="group hue" style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;--h:${hue}"><div class="g-label">${esc(g.label)}</div></div>`;
+    });
+    h += `<svg class="edges" viewBox="0 0 ${lay.w} ${lay.h}" width="${lay.w}" height="${lay.h}" aria-hidden="true"><defs>` +
+      ['flow', 'side', 'dash'].map(k => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk ${k}" d="M0 0 L10 5 L0 10 z"/></marker>`).join('') + '</defs>';
+    lay.edges.forEach(e => { h += `<path class="e ${e.kind}" d="${e.d}" marker-end="url(#ar-${e.kind})"${e.both ? ` marker-start="url(#ar-${e.kind})"` : ''}/>`; });
+    lay.edges.forEach(e => { if (e.label) h += `<text class="el ${e.kind}" x="${e.lx}" y="${e.ly}" text-anchor="${e.anchor}">${esc(e.label)}</text>`; });   // 글자는 선보다 나중에 (선 위에 보이게)
+    h += '</svg>';
+    lay.ids.forEach(id => {
+      const n = byId[id], cell = lay.cells[id];
+      if (!n) return;
+      const ext = n.up !== o.id;                               // 이 구성도의 하위 개념이 아니라 이웃으로 나온 칸
+      const down = ext
+        ? `<a class="down" href="#${n.id}" title="이 개념이 사는 구성도로 이동">↗ ${n.kids.length ? '구성도 ▸ ' + n.kids.length : esc(byId[n.up] ? byId[n.up].t : '')}</a>`
+        : n.kids.length ? `<a class="down" href="#${n.id}" title="이 개념의 구성도로 내려가기">구성도 ▸ ${n.kids.length}</a>` : '';
+      h += `<div class="node hue${ext ? ' ext' : ''}" style="left:${cell.cx - G.NODE_W / 2}px;top:${cell.y0 + G.TILE_TOP}px;--h:${n.h}" data-id="${n.id}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${attr(n.t)} 해설 열기">` +
+        `<div class="tile">${tileInner(n)}</div><div class="name"><span>${esc(n.n || n.t)}</span></div><div class="role"><span>${esc(n.en || '')}</span></div>${down}</div>`;
+    });
+    return { html: h, lay: lay };
+  }
+
+  function diagramPage(o) {
+    const { html, lay } = canvasHTML(o);
+    const kinds = new Set(lay.edges.map(e => e.kind));
+    const names = Object.assign({ flow: '주 흐름', side: '보조 흐름 · 딸린 호출', dash: '가끔 · 배경 · 참고' }, (o.dia && o.dia.legend) || {});
+    const hasExt = lay.ids.some(id => byId[id] && byId[id].up !== o.id);
+    const sibs = o.up ? byId[o.up].kids : [], i = sibs.indexOf(o), src = source(o);
+    const rel = [...new Set([...o.rel, ...o.out])].map(id => byId[id]).filter(x => x && x !== o && x.up !== o.id && !lay.cells[x.id]);
+    const back = o.back.filter(b => !rel.includes(b) && b.up !== o.id && b !== byId[o.up]);
+    let n = '';
+    if (o.dia && o.dia.steps) n += `<h2>읽는 순서</h2><ol class="steps">${o.dia.steps.map(s => `<li>${inline(s)}</li>`).join('')}</ol>`;
+    if (o.d) n += `<h2>해설</h2><div class="prose">${prose(o.d)}</div>`;
+    if (o.code) n += `<h2>코드<small>${src ? '실제 소스에서 가져옴' : '예시'}</small></h2>` + (src ? `<div class="src">${src.file}${src.line ? ' · ' + src.line + '번 줄부터' : ''}</div>` : '') + `<pre>${esc(o.code)}</pre>`;
+    n += `<h2>이 구성도의 칸<small>${o.kids.length}개 · 이름을 누르면 그 개념으로</small></h2><ul class="rows">${o.kids.map(k =>
+      `<li class="hue" style="--h:${k.h}">${mini(k)}<a href="#${k.id}">${esc(k.t)}${k.kids.length ? ' ▸' : ''}</a><span class="s">${plain(k.s)}</span></li>`).join('')}</ul>`;
+    if (rel.length) n += `<h2>이어지는 개념</h2>${chips(rel)}`;
+    if (back.length) n += `<h2>이 개념이 나오는 곳</h2>${chips(back)}`;
+    return `<header class="head hue" style="--h:${o.h}">
+        <div><div class="kicker">${cfg.kicker && o === ROOT ? `<span>${esc(cfg.kicker)}</span>` : crumbs(o)}</div>
+        <h1>${esc(o.t)}<span class="en">${esc(o.en || '')}</span></h1></div>
+        <p class="lede">${inline(o.s || '')}</p>
+      </header>
+      <div class="scroller"><div class="fit"><div class="canvas" data-w="${lay.w}" data-h="${lay.h}" style="width:${lay.w}px;height:${lay.h}px">${html}</div></div></div>
+      <p class="hint">칸을 누르면 해설 · 코드가 화면 가운데에 뜹니다. ‘구성도 ▸’ 가 붙은 칸은 그 개념의 구성도로 더 내려갈 수 있습니다. (ESC 또는 바깥쪽 클릭으로 닫기)</p>
+      <div class="legend">${['flow', 'side', 'dash'].filter(k => kinds.has(k)).map(k => `<span><span class="sw ${k}"></span>${esc(names[k])}</span>`).join('')}${hasExt ? '<span><span class="box"></span>점선 칸 = 다른 구성도에 사는 개념</span>' : ''}</div>
+      <section class="notes">${n}</section>
+      <div class="pager"><span>${i > 0 ? '← ' + link(sibs[i - 1].id, null, '') : o.up ? '↑ ' + link(o.up, null, '') : ''}</span><span>${i >= 0 && i < sibs.length - 1 ? link(sibs[i + 1].id, null, '') + ' →' : ''}</span></div>
+      <footer class="foot"><span>${esc(cfg.note || '')}</span><span>개념 ${LIST.length}개 · 구성도 ${DIAGRAMS.length}장</span></footer>`;
+  }
+
+  // ── 4) 트리 보기 ──
+  let treeOpen = null;                                         // 펼쳐 둔 개념 id (트리를 다시 열어도 그대로)
+  function treePage() {
+    if (!treeOpen) treeOpen = new Set(LIST.filter(o => o.path.length <= 2).map(o => o.id));
+    const cur = byId[lastDiagram] || ROOT;
+    cur.path.forEach(p => treeOpen.add(p.id));
+    const row = (o, kids) => `<span class="t-row${o === cur ? ' cur' : ''}">${mini(o)}<a href="#${o.id}">${esc(o.t)}</a><span class="t-en">${esc(o.en || '')}</span>${kids ? `<span class="t-n" title="하위 개념 수">${o.kids.length}</span>` : ''}</span>`;
+    const item = o => o.kids.length
+      ? `<li class="hue" style="--h:${o.h}"><details data-id="${o.id}"${treeOpen.has(o.id) ? ' open' : ''}><summary>${row(o, true)}</summary><ul>${o.kids.map(item).join('')}</ul></details></li>`
+      : `<li class="hue" style="--h:${o.h}">${row(o)}</li>`;
+    const deep = Math.max(...LIST.map(o => o.path.length));
+    return `<div class="tree-view"><header class="head hue" style="--h:${ROOT.h}">
+        <div><div class="kicker"><a href="#${ROOT.id}">${esc(ROOT.t)}</a><span>/</span><b>트리</b></div><h1>전체 범위<span class="en">tree</span></h1></div>
+        <p class="lede">개념 ${LIST.length}개가 ${deep}단계로 이어져 있습니다. 이름을 누르면 그 개념의 구성도로, 숫자를 누르면 펼치거나 접습니다.</p>
+      </header>
+      <div class="tree-tools"><span>펼치기</span>${[1, 2, 3].filter(d => d < deep).map(d => `<button type="button" class="btn" data-depth="${d}">${d}단계까지</button>`).join('')}<button type="button" class="btn" data-depth="99">모두</button></div>
+      <div class="tree-root hue" style="--h:${ROOT.h}">${mini(ROOT)}<a href="#${ROOT.id}">${esc(ROOT.t)}</a><span class="t-en">${esc(ROOT.en || '')}</span></div>
+      <div class="tree-cols"><ul class="tree">${ROOT.kids.map(item).join('')}</ul></div></div>`;
+  }
+
+  // ── 5) 팝업 ──
+  const dlg = document.getElementById('detail'), dBody = document.getElementById('d-body'), dCrumbs = document.getElementById('d-crumbs');
+  function openPopup(o) {
+    const src = source(o);
+    const rel = [...new Set([...o.rel, ...o.out])].map(id => byId[id]).filter(x => x && x !== o && x.up !== o.id);
+    const back = o.back.filter(b => !rel.includes(b) && b.up !== o.id);
+    const home = o.kids.length ? o : byId[o.up];               // 이 개념을 볼 수 있는 구성도
+    let h = `<div class="d-title"><div class="tile">${tileInner(o)}</div><div><h2 id="d-title">${esc(o.t)}</h2><span class="en">${esc(o.en || '')}</span></div></div>
+      <dl><dt>분야</dt><dd>${o.path[1] ? link(o.path[1].id, null, '') : esc(o.t)}</dd>
+      <dt>단계</dt><dd>${o.path.length}단계 · ${o.kids.length ? '하위 개념 ' + o.kids.length + '개' : '마지막 단계'}</dd>` +
+      (src ? `<dt>소스파일</dt><dd>${src.file}</dd>` + (src.line ? `<dt>코드라인</dt><dd>${src.line}번 줄부터</dd>` : '') : '') + `</dl>
+      <p class="sum">${inline(o.s || '')}</p>`;
+    if (o.d) h += `<h3>해설</h3><div class="prose">${prose(o.d)}</div>`;
+    if (o.code) h += `<h3>코드</h3><pre>${esc(o.code)}</pre>`;
+    if (o.kids.length) h += `<h3>하위 개념 — 누르면 그 개념이 있는 구성도로 이동</h3><div class="subs">${o.kids.map(k =>
+      `<a class="sub hue" style="--h:${k.h}" href="#${k.id}"><b>${esc(k.t)}</b><small>${plain(k.s)}</small><span class="more">${k.kids.length ? '구성도 ▸ ' + k.kids.length : '해설 ▸'}</span></a>`).join('')}</div>`;
+    if (rel.length) h += `<h3>이어지는 개념</h3>${chips(rel)}`;
+    if (back.length) h += `<h3>이 개념이 나오는 곳</h3>${chips(back)}`;
+    h += `<div class="d-actions">` + (o.kids.length ? `<a class="go" id="d-go" href="#${o.id}">「${esc(o.t)}」 구성도로 이동 →</a>`
+      : home && home !== view ? `<a class="go" id="d-go" href="#${o.id}">이 개념이 있는 구성도로 →</a>` : '') +
+      `<button type="button" class="close" id="d-close">[화면 클릭 또는 ESC 키 입력 시 닫기]</button></div>`;
+    dlg.style.setProperty('--h', o.h);
+    dCrumbs.innerHTML = crumbs(o);
+    dBody.innerHTML = h;
+    if (!dlg.open) dlg.showModal();
+    dlg.scrollTop = 0;
+    (document.getElementById('d-go') || document.getElementById('d-x')).focus({ preventScroll: true });
+  }
+  const closePopup = () => { if (dlg.open) dlg.close(); };
+  document.getElementById('d-x').onclick = closePopup;
+  dlg.addEventListener('click', e => { if (e.target === dlg || e.target.id === 'd-close') closePopup(); });   // 바깥(어두운 부분) · 닫기 글자
+
+  // ── 6) 이동 ──
+  const main = document.getElementById('main'), viewBtn = document.getElementById('view-btn');
+  let view = null;             // 지금 그려져 있는 구성도의 개념 (트리 보기면 'whole-tree')
+  let lastDiagram = ROOT.id;   // 마지막으로 본 구성도 (트리에서 돌아갈 곳)
+  let shown = null;            // 지금 주소(#)에 해당하는 id
+
+  function fit() {             // 화면이 캔버스보다 좁으면 줄여서 보여 준다 (0.62배까지, 그보다 좁으면 옆으로 스크롤)
+    const cv = main.querySelector('.canvas');
+    if (!cv) return;
+    const w = +cv.dataset.w, h = +cv.dataset.h, s = Math.max(0.62, Math.min(1, (main.clientWidth - 34) / w));
+    cv.style.transform = s < 1 ? `scale(${s})` : '';
+    cv.parentElement.style.width = Math.ceil(w * s) + 'px';
+    cv.parentElement.style.height = Math.ceil(h * s) + 'px';
+  }
+  function showDiagram(o, focus) {
+    if (view !== o) {
+      main.innerHTML = diagramPage(o);
+      view = o; lastDiagram = o.id;
+      fit();
+      window.scrollTo(0, 0);
+    }
+    main.querySelectorAll('.node.focus').forEach(n => n.classList.remove('focus'));
+    if (focus) {
+      const el = main.querySelector(`.node[data-id="${focus.id}"]`);
+      if (el) el.classList.add('focus');
+      openPopup(focus);
+    } else closePopup();
+    viewBtn.textContent = '트리로 보기'; viewBtn.setAttribute('href', '#whole-tree');
+  }
+  function showTree() {
+    closePopup();
+    main.innerHTML = treePage();
+    view = 'whole-tree';
+    window.scrollTo(0, 0);
+    viewBtn.textContent = '구성도로 보기'; viewBtn.setAttribute('href', '#' + lastDiagram);
+    const cur = main.querySelector('.t-row.cur');
+    if (cur) cur.scrollIntoView({ block: 'center' });
+  }
+  // id 로 이동한다. 주소(#)는 바꿀 수 있을 때만 바꾼다 (뒤로 가기 · 링크 복사가 되게)
+  function go(id, push) {
+    closeResults(true);
+    if (id === 'whole-tree') showTree();
+    else {
+      const o = byId[id] || ROOT, d = o.kids.length ? o : byId[o.up] || ROOT;
+      id = o.id;
+      showDiagram(d, d === o ? null : o);
+    }
+    shown = id;
+    if (push !== false) try { if (location.hash.slice(1) !== id) location.hash = id; } catch (e) {}
+  }
+  const hashId = () => { let id = ''; try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) {} return id === 'whole-tree' || byId[id] ? id : ROOT.id; };
+  window.addEventListener('hashchange', () => { if (hashId() !== shown) go(hashId(), false); });
+  window.addEventListener('resize', fit);
+
+  // 페이지 안 링크(#id)는 모두 go 로 간다
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a) {
+      if (e.metaKey || e.ctrlKey) return;
+      const id = a.getAttribute('href').slice(1);
+      if (id !== 'whole-tree' && !byId[id]) return;
+      e.preventDefault();
+      go(id);
+      return;
+    }
+    const node = e.target.closest('.node');                    // 칸 → 팝업
+    if (node && byId[node.dataset.id]) { openPopup(byId[node.dataset.id]); return; }
+    const depth = e.target.closest('[data-depth]');            // 트리: n단계까지 펼치기
+    if (depth) {
+      const d = +depth.dataset.depth;
+      treeOpen = new Set(LIST.filter(o => o.path.length <= d).map(o => o.id));
+      main.querySelectorAll('.tree details').forEach(el => { el.open = treeOpen.has(el.dataset.id); });
+    }
+  });
+  main.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('node')) { e.preventDefault(); openPopup(byId[e.target.dataset.id]); }
+  });
+  main.addEventListener('toggle', e => {                       // 트리에서 펼친 것을 기억한다
+    const el = e.target;
+    if (!treeOpen || !el.dataset || !el.dataset.id) return;
+    if (el.open) treeOpen.add(el.dataset.id); else treeOpen.delete(el.dataset.id);
+  }, true);
+
+  // ── 7) 검색: 낱말을 모두 포함하는 개념을 찾고, 제목 → 별칭 → 요약 → 본문 순으로 점수를 매긴다 ──
+  const q = document.getElementById('q'), box = document.getElementById('results');
+  let hits = [], on = 0;
+  function search(text) {
+    const terms = text.trim().toLowerCase().split(/\s+/).filter(Boolean).map(norm);
+    if (!terms.length) return null;
+    return LIST.map(o => {
+      let score = 0;
+      for (const t of terms) {
+        const f = o.find;
+        const s = f.t === t ? 120 : f.t.startsWith(t) ? 100 : f.t.includes(t) ? 80 : f.en.includes(t) ? 60 : f.s.includes(t) ? 30 : f.d.includes(t) ? 10 : 0;
+        if (!s) return null;                                   // 낱말 하나라도 없으면 제외
+        score += s;
+      }
+      return { o: o, score: score - o.path.length };           // 점수가 같으면 위쪽 개념이 먼저
+    }).filter(Boolean).sort((a, b) => b.score - a.score || a.o.t.localeCompare(b.o.t, 'ko')).slice(0, 14).map(r => r.o);
+  }
+  function showResults() {
+    const found = search(q.value);
+    if (!found) return closeResults();
+    hits = found; on = 0;
+    box.innerHTML = hits.length
+      ? hits.map((o, i) => `<a href="#${o.id}" role="option" class="hue${i ? '' : ' on'}" style="--h:${o.h}">${mini(o)}<span><b>${esc(o.t)}</b><span class="where">${o.path.slice(0, -1).map(p => esc(p.t)).join(' / ')}</span><small>${plain(o.s)}</small></span></a>`).join('')
+      : `<div class="none">"${esc(q.value.trim())}"에 맞는 개념이 없습니다. 다른 낱말이나 영어 이름으로 찾아보세요.</div>`;
+    box.hidden = false; q.setAttribute('aria-expanded', 'true');
+  }
+  function closeResults(clear) {
+    box.hidden = true; q.setAttribute('aria-expanded', 'false'); hits = [];
+    if (clear) q.value = '';
+  }
+  function move(step) {
+    if (!hits.length) return;
+    on = (on + step + hits.length) % hits.length;
+    [...box.children].forEach((a, i) => a.classList.toggle('on', i === on));
+    box.children[on].scrollIntoView({ block: 'nearest' });
+  }
+  q.addEventListener('input', showResults);
+  q.addEventListener('focus', () => { if (q.value.trim()) showResults(); });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === 'Enter' && hits.length) { e.preventDefault(); const id = hits[on].id; q.blur(); go(id); }
+    else if (e.key === 'Escape') { closeResults(true); q.blur(); }
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.search')) closeResults(); });
+  document.addEventListener('keydown', e => {                  // "/" 를 누르면 어디서든 검색 칸으로
+    if (e.key === '/' && document.activeElement !== q && !dlg.open) { e.preventDefault(); q.focus(); q.select(); }
+  });
+
+  // ── 8) 밝은 화면 ↔ 어두운 화면 (고른 값은 이 브라우저에만 저장. 저장이 안 되면 그냥 넘어간다) ──
+  const themeBtn = document.getElementById('theme-btn'), rootEl = document.documentElement, KEY = 'diagram-atlas-theme';
+  const theme = () => rootEl.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const themeLabel = () => { themeBtn.textContent = theme() === 'dark' ? '밝은 화면으로' : '어두운 화면으로'; };
+  themeBtn.onclick = () => {
+    const next = theme() === 'dark' ? 'light' : 'dark';
+    rootEl.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+    themeLabel();
+  };
+  try { const saved = localStorage.getItem(KEY); if (saved === 'light' || saved === 'dark') rootEl.setAttribute('data-theme', saved); } catch (e) {}
+  themeLabel();
+
+  document.getElementById('brand').setAttribute('href', '#' + ROOT.id);
+  document.getElementById('count').textContent = `개념 ${LIST.length}개 · 구성도 ${DIAGRAMS.length}장`;
+  go(hashId(), false);
+})();
+
+</script>
+</body>
+</html>
