@@ -29,6 +29,15 @@ def get_pair_counts(ids: list[int]) -> dict[tuple[int, int], int]:
 
     힌트: zip(ids, ids[1:])를 쓰면 인접 쌍을 순회할 수 있습니다.
     """
+    pairs = {}
+
+    for n1, n2 in zip(ids, ids[1:]):
+        if (n1, n2) in pairs:
+            pairs[(n1, n2)] += 1
+        else:
+            pairs[(n1, n2)] = 1
+
+    return pairs        
     raise NotImplementedError("get_pair_counts를 구현하세요.")
 
 
@@ -45,6 +54,21 @@ def merge_pair(ids: list[int], pair: tuple[int, int], new_id: int) -> list[int]:
     - 왼쪽부터 훑으면서 매칭되면 두 칸을 건너뜁니다. 겹쳐서 치환하면 안 됩니다.
     - 입력 리스트를 제자리에서 수정하지 말고 새 리스트를 반환하세요.
     """
+    new_ids = []
+    idx = 0
+
+    while idx <= len(ids) - 1:
+        if idx == len(ids) - 1:
+            new_ids.append(ids[idx])
+            break
+        elif (ids[idx], ids[idx + 1]) == pair:
+            new_ids.append(new_id)
+            idx += 2
+        else:
+            new_ids.append(ids[idx])
+            idx += 1
+        
+    return new_ids
     raise NotImplementedError("merge_pair를 구현하세요.")
 
 
@@ -96,8 +120,28 @@ class BPETokenizer:
         self._init_special_tokens()
         ids = [b + BYTE_OFFSET for b in corpus.encode("utf-8")]
         while len(self.id_to_token) < self.vocab_size:
-            raise NotImplementedError("BPETokenizer.train의 병합 루프를 구현하세요.")
+            counts = get_pair_counts(ids)
+
+            if not counts:
+                return self
+
+            max_p = max(counts, key=lambda p: (counts[p], -p[0], -p[1]))
+
+            if counts[max_p] < 2:
+                break
+
+            new_id = len(self.id_to_token)
+            a, b = max_p
+            new_bytes = self.id_to_token[a] + self.id_to_token[b]
+
+            self.id_to_token[new_id] = new_bytes
+            self.token_to_id[new_bytes] = new_id
+            self.merges.append(max_p)
+
+            ids = merge_pair(ids, max_p, new_id)   # 5)에서도 self.vocab_size 대신 new_id
         return self
+
+    
 
     def save(self, path):
         path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
