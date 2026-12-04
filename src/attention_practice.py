@@ -40,4 +40,19 @@ def scaled_dot_product_attention(queries, keys, values, mask=None, dropout=None)
     - softmax 축이 마지막 축이 아님             -> 행 합이 1이 아님
     - mask의 True/False를 반대로 사용           -> 미래 weight 테스트 실패
     """
+    # 1. 기준이 되는 토큰의 Query와 모든 토큰의 key를 내적해 어텐션 점수를 계산.
+    attn_scores = queries @ keys.transpose(-2, -1)
+
+    if mask is not None:
+        attn_scores = attn_scores.masked_fill(mask, float("-inf"))
+
+    d = keys.shape[-1]
+    attn_weights = torch.softmax(attn_scores / d ** 0.5, dim=-1)
+
+    w = dropout(attn_weights) if dropout is not None else attn_weights
+    context_vec = w @ values
+
+    return context_vec, attn_weights
+
+
     raise NotImplementedError("scaled_dot_product_attention을 구현하세요.")
